@@ -1,0 +1,149 @@
+# Cursor Blink(1) Agent Light
+
+USB status light for Cursor Agent using a [Blink(1)](https://blink1.thingm.com/) and `blink1-tool`.
+
+No Node service, daemon, or background server.
+
+## What this package contains
+
+| Path | Installed to | Purpose |
+|---|---|---|
+| `bin/blink-status` | `~/bin/blink-status` | CLI that sets light colors |
+| `hooks/blink-agent-hook.sh` | `~/.cursor/hooks/blink-agent-hook.sh` | Cursor hook adapter |
+| `config/hooks.blink-snippet.json` | merge into `~/.cursor/hooks.json` | Hook event registrations |
+| `.cursor/skills/blink-agent-light/SKILL.md` | `~/.cursor/skills/blink-agent-light/` | Agent skill |
+| `.cursor/rules/blink-agent-light.mdc` | `~/.cursor/rules/` | Always-on AskQuestion rule |
+| `user-rule.txt` | Cursor Settings → User Rules | Global rule (paste manually) |
+| `scripts/install.sh` | — | One-shot installer |
+
+## Prerequisites
+
+- macOS (or Linux with `blink1-tool` available)
+- [Blink(1)](https://blink1.thingm.com/) USB device
+- Cursor with [Agent Hooks](https://cursor.com/docs/agent/hooks) enabled
+
+```bash
+brew install blink1
+blink1-tool --list
+```
+
+## Quick install
+
+```bash
+cd /Users/amit.sheffer/privateRepo/cursor-blink-agent-light
+chmod +x scripts/install.sh hooks/blink-agent-hook.sh bin/blink-status
+./scripts/install.sh
+```
+
+Then paste `user-rule.txt` into **Cursor Settings → Rules → User Rules** (required for AskQuestion → cyan in fresh sessions).
+
+Restart Cursor if hooks do not load immediately.
+
+## Color map
+
+| Agent state | Color | How |
+|---|---|---|
+| Working / thinking | Solid red | Hooks: `beforeSubmitPrompt`, `postToolUse`, `subagentStop`, … |
+| Subagent running | Solid purple | Hook: `subagentStart` |
+| Shell waiting for approval | Solid yellow | Hook: `preToolUse` (Shell) |
+| Shell executing | Solid purple | Hook: `beforeShellExecution` |
+| MCP tool running | Orange blink | Hook: `beforeMCPExecution` |
+| Turn finished | Solid green | Hooks: `stop`, `afterAgentResponse`, `sessionEnd` |
+| Tool failed | Red blink | Hook: `postToolUseFailure` |
+| **AskQuestion popup** | **Solid cyan** | **Manual** — agent runs `blink-status question` (no hook) |
+| Tests running | Solid blue | Manual — agent runs `blink-status testing` |
+| Light off | Off | Manual — `blink-status off` |
+
+## Manual commands
+
+```bash
+blink-status working    # red
+blink-status waiting    # yellow
+blink-status question   # cyan (before AskQuestion)
+blink-status testing    # blue
+blink-status terminal   # purple
+blink-status finished   # green
+blink-status error      # red blink
+blink-status off        # off
+blink-status reset      # fix startup-behavior glitches
+```
+
+## Hook events wired
+
+These entries go in `~/.cursor/hooks.json` (see `config/hooks.blink-snippet.json`):
+
+- `beforeSubmitPrompt` → red
+- `preToolUse` → yellow (shell approval) or mapped color for `blink-status`
+- `postToolUse` → red
+- `postToolUseFailure` → red blink
+- `subagentStart` → purple
+- `subagentStop` → red
+- `beforeShellExecution` / `afterShellExecution` → purple / red
+- `beforeMCPExecution` / `afterMCPExecution` → orange blink / red
+- `stop` / `afterAgentResponse` / `sessionEnd` → green
+
+## AskQuestion (important)
+
+Cursor hooks **do not fire** for the `AskQuestion` popup. The agent must run:
+
+```bash
+/Users/amit.sheffer/bin/blink-status question
+```
+
+immediately before every `AskQuestion`, then `blink-status working` after the user answers.
+
+The always-on rule + User Rule enforce this for fresh sessions.
+
+## Merge hooks with existing config
+
+If you already have other hooks in `~/.cursor/hooks.json` (e.g. `block-secret-reads.js`), **merge** the blink entries from `config/hooks.blink-snippet.json` — do not replace the whole file.
+
+## Troubleshooting
+
+**Light flashes then turns off**
+
+```bash
+blink-status reset
+```
+
+**Device not found**
+
+```bash
+blink1-tool --list
+which blink1-tool
+```
+
+**Debug hook events**
+
+```bash
+tail -f ~/.cursor/hooks/blink-agent-hook.log
+```
+
+**USB blocked in agent Shell tool**
+
+Use `required_permissions: ["all"]` when running `blink-status` from Cursor Agent.
+
+## Uninstall
+
+```bash
+rm -f ~/bin/blink-status
+rm -f ~/.cursor/hooks/blink-agent-hook.sh
+rm -rf ~/.cursor/skills/blink-agent-light
+rm -f ~/.cursor/rules/blink-agent-light.mdc
+# Remove blink entries from ~/.cursor/hooks.json manually
+blink-status off
+```
+
+## Files to back up when changing the feature
+
+If you customize this setup, save these paths:
+
+1. `~/bin/blink-status`
+2. `~/.cursor/hooks/blink-agent-hook.sh`
+3. `~/.cursor/hooks.json` (blink sections)
+4. `~/.cursor/skills/blink-agent-light/SKILL.md`
+5. `~/.cursor/rules/blink-agent-light.mdc`
+6. Cursor **User Rules** text (AskQuestion block)
+7. Optional: `no-rules-workspace/.cursor/rules/blink-agent-light.mdc`
+
+This repo folder is a portable copy of items 1–5 plus install docs.

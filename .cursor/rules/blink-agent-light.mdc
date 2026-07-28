@@ -1,0 +1,20 @@
+---
+description: Blink(1) status light — run blink-status before AskQuestion (hooks do not fire)
+alwaysApply: true
+---
+
+# Blink Agent Light (AskQuestion)
+
+Before **every** `AskQuestion` tool call, run in the Shell tool immediately first:
+
+```bash
+/Users/amit.sheffer/bin/blink-status question
+```
+
+Use `required_permissions: ["all"]` if USB access is blocked.
+
+Immediately **after** `AskQuestion` returns, run `blink-status working` before any other tool call.
+
+Cursor hooks handle other agent states automatically. `AskQuestion` is the exception — hooks never fire for it.
+
+For the full color map and setup, read `~/.cursor/skills/blink-agent-light/SKILL.md`.

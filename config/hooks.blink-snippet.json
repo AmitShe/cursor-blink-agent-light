@@ -1,0 +1,18 @@
+{
+  "_comment": "Merge these entries into ~/.cursor/hooks.json under hooks. Keep your other hooks (e.g. block-secret-reads).",
+  "preToolUse_blink": {
+    "command": "./hooks/blink-agent-hook.sh"
+  },
+  "postToolUse": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "postToolUseFailure": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "subagentStart": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "subagentStop": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "beforeSubmitPrompt": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "beforeShellExecution": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "afterShellExecution": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "beforeMCPExecution": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "afterMCPExecution": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "stop": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "afterAgentResponse": [{ "command": "./hooks/blink-agent-hook.sh" }],
+  "sessionEnd": [{ "command": "./hooks/blink-agent-hook.sh" }]
+}

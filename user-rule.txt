@@ -1,0 +1,11 @@
+Blink Agent Light (AskQuestion)
+
+Before every AskQuestion tool call, run in the Shell tool immediately first:
+/Users/amit.sheffer/bin/blink-status question
+Use required_permissions: ["all"] if USB access is blocked.
+
+Immediately after AskQuestion returns, run blink-status working before any other tool call.
+
+Cursor hooks handle other agent states automatically. AskQuestion is the exception — hooks never fire for it.
+
+Full color map: read ~/.cursor/skills/blink-agent-light/SKILL.md when needed.

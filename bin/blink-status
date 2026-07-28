@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BLINK1_TOOL="${BLINK1_TOOL:-/opt/homebrew/bin/blink1-tool}"
+STATE="${1:-}"
+PID_FILE="${BLINK_QUESTION_PID_FILE:-${HOME}/.cursor/blink-question.pid}"
+
+usage() {
+  cat <<USAGE
+Usage: blink-status <state>
+
+States:
+  working     solid red        Cursor agent is running
+  waiting     solid yellow     waiting for shell approval
+  question    solid cyan       AskQuestion popup open (use before AskQuestion)
+  attention   orange blink     needs user input / blocked
+  testing     solid blue       tests or verification running
+  terminal    solid purple     terminal command running
+  finished    solid green      agent turn finished
+  error       red blink        failed / error
+  off         off              explicit manual off
+  reset       reset startup behavior and turn off
+
+Environment:
+  BLINK1_TOOL=/path/to/blink1-tool  Override blink1-tool path
+USAGE
+}
+
+require_tool() {
+  if ! command -v "$BLINK1_TOOL" >/dev/null 2>&1; then
+    echo "blink-status: blink1-tool not found. Install with: brew install blink1" >&2
+    exit 127
+  fi
+}
+
+stop_patterns() {
+  if [ -f "$PID_FILE" ]; then
+    kill "$(cat "$PID_FILE")" 2>/dev/null || true
+    rm -f "$PID_FILE"
+  fi
+  "$BLINK1_TOOL" --servertickle 0 >/dev/null 2>&1 || true
+  "$BLINK1_TOOL" --play 0 >/dev/null 2>&1 || true
+}
+
+solid() {
+  local rgb="$1"
+  stop_patterns
+  "$BLINK1_TOOL" -m 0 --rgb "$rgb" >/dev/null
+}
+
+blink() {
+  local rgb="$1"
+  local count="${2:-3}"
+  local ms="${3:-160}"
+  stop_patterns
+  "$BLINK1_TOOL" -m "$ms" --rgb "$rgb" --blink "$count" >/dev/null
+}
+
+case "$STATE" in
+  ""|-h|--help|help)
+    usage
+    exit 0
+    ;;
+esac
+
+require_tool
+
+case "$STATE" in
+  working|start|started|running)
+    solid "255,0,0"
+    ;;
+  waiting|approval)
+    solid "255,180,0"
+    ;;
+  question|ask|prompt|askquestion)
+    solid "0,255,255"
+    ;;
+  attention|input|blocked)
+    blink "255,90,0" 6 250
+    ;;
+  testing|test|tests)
+    solid "0,0,255"
+    ;;
+  terminal|shell|command)
+    solid "160,0,255"
+    ;;
+  finished|done|success|complete|completed)
+    solid "0,255,0"
+    ;;
+  error|failed|failure)
+    blink "255,0,0" 6 120
+    ;;
+  off|idle)
+    stop_patterns
+    "$BLINK1_TOOL" --off >/dev/null
+    ;;
+  reset)
+    "$BLINK1_TOOL" --setstartup 0,0,0,0 >/dev/null || true
+    stop_patterns
+    "$BLINK1_TOOL" --off >/dev/null
+    ;;
+  *)
+    echo "blink-status: unknown state '$STATE'" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
