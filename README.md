@@ -1,8 +1,16 @@
 # Cursor & Codex Blink(1) Agent Light
 
-USB status light for Cursor Agent using a [Blink(1)](https://blink1.thingm.com/) and `blink1-tool`.
+Status light for Cursor and Codex, with a native macOS menu-bar app and optional [Blink(1)](https://blink1.thingm.com/) USB device.
 
 The Cursor integration requires no daemon or background server. The optional Codex Desktop integration uses a local macOS LaunchAgent.
+
+## macOS app — no USB light required
+
+[Download Codex Blink v1.1.0 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.1.0/Codex-Blink-v1.1.0-universal.zip)
+
+Unzip, drag **Codex Blink.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically.
+
+The app is ad-hoc signed, not Apple notarized. If macOS blocks first launch, follow [Apple's Open Anyway instructions](https://support.apple.com/en-us/102445) under Privacy & Security. See [full app setup, privacy, building, tests, and USB options](codex/README.md).
 
 ## Codex Desktop
 

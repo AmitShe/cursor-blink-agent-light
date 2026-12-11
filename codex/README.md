@@ -1,8 +1,22 @@
 # Codex Blink(1) Agent Light
 
-USB status light for Codex Desktop, using the same `blink-status` command as the Cursor integration. The Codex bridge runs as a per-user macOS LaunchAgent, reads local Codex state, and controls the USB device without a network server.
+Native menu-bar status light for Codex Desktop, with an optional Blink(1) USB device. The app works without hardware or extra command-line tools. The optional USB bridge uses the same `blink-status` command as the Cursor integration.
 
-## Install
+## Download the ready-to-run app
+
+[Download Codex Blink v1.1.0 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.1.0/Codex-Blink-v1.1.0-universal.zip).
+
+1. Unzip the download and drag **Codex Blink.app** to **Applications**.
+2. Open it and click the bulb in the menu bar.
+3. Use **הדלקה** / **כיבוי** to enable or pause the indicator.
+
+Requires macOS 13 or later. The same download supports Apple Silicon and Intel. No USB light, Python, Homebrew, developer tools, service, or Terminal setup is needed for virtual mode. With no configured USB bridge, the app automatically reads the current Mac user's local Codex history and shows the agent state in the menu bar. If Codex has not run locally yet, it displays **ממתין ל־Codex**. Virtual on/off is persistent across app restarts. It does not enable or disable Codex itself.
+
+The download is ad-hoc signed for integrity, but is not Developer ID signed or Apple notarized. On first open, macOS may block it. After attempting to open it, use **System Settings → Privacy & Security → Open Anyway** if you trust this build. See [Apple's instructions](https://support.apple.com/en-us/102445). The release includes `SHA256SUMS` for download verification. The app makes no network requests and does not copy chat text to logs.
+
+For automatic startup, add Codex Blink to your Mac's login items. The source installer below can also create a login agent.
+
+## Optional USB bridge installation
 
 From the repository root:
 
@@ -15,6 +29,24 @@ python3 codex/install.py --install-progress-instructions
 The first connected Blink(1) is used by default. Select one explicitly with `--serial SERIAL`. Intel Homebrew users can pass `--tool /usr/local/bin/blink1-tool`.
 
 The installer can also run from this standalone package as `python3 install.py`. It backs up replaced files and retries briefly while launchd shuts down the previous process.
+
+## Menu-bar control for macOS
+
+Build the app from source (Xcode command-line tools required):
+
+```sh
+python3 codex/install-menubar.py
+```
+
+This builds `~/Applications/Codex Blink.app` and starts a per-user login agent. The bridge is optional. In the standalone package, run `python3 install-menubar.py`. Add `--universal` to build for both CPU architectures, or use `--build-only --app PATH` to produce a bundle without installing a login agent.
+
+Click the bulb in the menu bar to open Hebrew **הדלקה** / **כיבוי** controls. The icon, panel bulb, and color label follow the RGB reported by the USB device, sampled every 0.25 seconds, including automatic blinking and changes made from Terminal. The reader selects the tool and device serial from the bridge's LaunchAgent configuration. It skips samples while a USB writer holds the shared lock. Off or unavailable devices appear gray; disconnects clear the previous color. LED gamma correction is converted for screen display so mixed colors remain recognizable. Sampling adds a small delay and does not reproduce every frame of a fade.
+
+If hardware, `blink1-tool`, or the bridge CLI is absent, the app switches to **מצב וירטואלי · ללא נורה**, using its native read-only SQLite/JSONL monitor instead of USB. Reconnecting a configured USB device restores hardware readback automatically. The UI labels the current mode. `--virtual` forces virtual mode when launching the app executable for testing. The virtual monitor shares the bridge's state mapping and history-projection limitations described below.
+
+Off uses the same persistent override as `blink-status off`; On resumes automatic colors. The app reports command errors without blocking the interface.
+
+The app launches at login. **סגירה** closes the control app and preserves the light's current mode; open Codex Blink from Applications to show it again. Closing the popover by clicking outside leaves the menu-bar control running.
 
 ## Progress updates in chat
 
@@ -61,6 +93,8 @@ Start and completion detection depend on Codex's history projection. An old resu
 - `~/Library/Logs/CodexBlink/service.log` (rotated, states and active-chat counts only)
 - `~/bin/blink-status`
 - Optional: a marked block in `~/.codex/AGENTS.md`
+- Optional menu-bar app: `~/Applications/Codex Blink.app`
+- Optional UI login agent: `~/Library/LaunchAgents/com.amitsheffer.codex-blink-menubar.plist`
 
 ## Inspect
 
@@ -105,6 +139,14 @@ python3 -m unittest discover -s codex -p test_bridge.py -v
 
 Tests cover concurrent tools and chats, guardian exclusion, partial JSONL records, asynchronous questions, stale error replay, preservation/idempotency of progress-instruction installation, manual off across heartbeats/restarts, explicit resume, and an in-flight RGB write racing with manual off.
 
+Run the native menu-bar integration tests from the repository root:
+
+```sh
+bash codex/test-menubar.sh
+```
+
+These tests use fake USB commands and temporary Codex databases. They cover hardware colors, disconnect fallback, configured-device selection, clean-machine virtual operation, native on/off, concurrent chats, questions, partial JSONL records, and persistent virtual off across restarts.
+
 ## Uninstall
 
 ```sh
@@ -115,3 +157,5 @@ rm -r "$HOME/Library/Application Support/CodexBlink"
 ```
 
 Remove only the block between `codex-blink-progress:start` and `codex-blink-progress:end` from `~/.codex/AGENTS.md` to disable chat progress instructions. Keep unrelated instructions. The manual CLI, logs, backups, and Homebrew package may be removed separately if no other integration uses them. Cursor hooks and the Codex bridge should not simultaneously control the same device.
+
+To remove the menu-bar app, close it, unload `gui/$(id -u)/com.amitsheffer.codex-blink-menubar` with `launchctl bootout`, and remove its app bundle and login-agent plist listed above. This does not remove the background bridge.
