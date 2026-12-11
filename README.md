@@ -13,6 +13,8 @@ Unzip, drag **Codex Blink.app** to **Applications**, open it, and click the bulb
 <p>
   <img src="codex/screenshots/macos-virtual.png" alt="macOS app in virtual mode, showing a blue tests-running indicator and on/off controls" width="320">
   <img src="codex/screenshots/macos-manual-off.png" alt="macOS app manually switched off, showing a gray bulb and persistent off status" width="320">
+  <img width="320" height="232" alt="image" src="https://github.com/user-attachments/assets/bd6a6339-566a-4dcd-baf0-40008b412502" />
+
 </p>
 
 *Virtual mode while tests are running, and persistent manual off. The app interface is in Hebrew.*
