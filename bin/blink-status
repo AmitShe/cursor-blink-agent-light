@@ -4,6 +4,7 @@ set -euo pipefail
 BLINK1_TOOL="${BLINK1_TOOL:-/opt/homebrew/bin/blink1-tool}"
 STATE="${1:-}"
 PID_FILE="${BLINK_QUESTION_PID_FILE:-${HOME}/.cursor/blink-question.pid}"
+CONTROL_DIR="${BLINK_CONTROL_DIR:-${HOME}/Library/Application Support/CodexBlink}"
 
 usage() {
   cat <<USAGE
@@ -18,11 +19,13 @@ States:
   terminal    solid purple     terminal command running
   finished    solid green      agent turn finished
   error       red blink        failed / error
-  off         off              explicit manual off
+  off         off              stay off until explicit on/auto/resume
+  on          resume           re-enable automatic agent colors
   reset       reset startup behavior and turn off
 
 Environment:
   BLINK1_TOOL=/path/to/blink1-tool  Override blink1-tool path
+  BLINK_CONTROL_DIR=/path/to/state  Override persistent control directory
 USAGE
 }
 
@@ -63,7 +66,51 @@ case "$STATE" in
     ;;
 esac
 
+# Share the USB lock with the service for the entire command, including blink
+# patterns. Manual off must be the final write even if another call is in flight.
+if [ "${BLINK_STATUS_LOCKED:-}" != "1" ]; then
+  exec /usr/bin/python3 - "$CONTROL_DIR" "${BASH_SOURCE[0]}" "$@" <<'PYLOCK'
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+directory = Path(sys.argv[1])
+directory.mkdir(parents=True, exist_ok=True)
+with (directory / 'control.lock').open('a') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    env = dict(os.environ, BLINK_STATUS_LOCKED='1')
+    sys.exit(subprocess.run(['/bin/bash', *sys.argv[2:]], env=env).returncode)
+PYLOCK
+fi
+
 require_tool
+
+# Only explicit on/auto/resume clears manual off; agent hooks keep using the
+# ordinary color states and must not silently re-enable a disabled light.
+case "$STATE" in
+  off|idle|reset)
+    if [ "$STATE" != "reset" ]; then
+      : > "$CONTROL_DIR/manual-off"
+    fi
+    if [ "$STATE" = "reset" ]; then
+      "$BLINK1_TOOL" --setstartup 0,0,0,0 >/dev/null || true
+    fi
+    stop_patterns
+    "$BLINK1_TOOL" --off >/dev/null
+    exit 0
+    ;;
+  on|auto|resume)
+    rm -f "$CONTROL_DIR/manual-off"
+    solid "255,0,0"
+    exit 0
+    ;;
+esac
+
+if [ -e "$CONTROL_DIR/manual-off" ]; then
+  exit 0
+fi
 
 case "$STATE" in
   working|start|started|running)
@@ -90,18 +137,10 @@ case "$STATE" in
   error|failed|failure)
     blink "255,0,0" 6 120
     ;;
-  off|idle)
-    stop_patterns
-    "$BLINK1_TOOL" --off >/dev/null
-    ;;
-  reset)
-    "$BLINK1_TOOL" --setstartup 0,0,0,0 >/dev/null || true
-    stop_patterns
-    "$BLINK1_TOOL" --off >/dev/null
-    ;;
   *)
     echo "blink-status: unknown state '$STATE'" >&2
     usage >&2
     exit 2
     ;;
 esac
+

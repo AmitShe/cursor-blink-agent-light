@@ -6,7 +6,9 @@ The SQLite/JSONL formats are internal Codex formats, so upgrades may need
 an adapter update. Only state names and opaque turn IDs enter the log.
 """
 import argparse
+from contextlib import contextmanager
 import datetime
+import fcntl
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -26,6 +28,10 @@ COLORS = {
 }
 PRIORITY = {'question': 8, 'waiting': 7, 'error': 6, 'testing': 5,
             'terminal': 4, 'attention': 3, 'working': 2}
+
+
+def control_directory():
+    return Path(os.environ.get('BLINK_CONTROL_DIR', str(Path.home() / 'Library/Application Support/CodexBlink')))
 
 
 def call_state(name, arguments):
@@ -150,6 +156,8 @@ class CodexState:
 class Light:
     def __init__(self, tool, serial):
         self.tool, self.serial = tool, serial
+        self.control_dir = control_directory()
+        self.paused = self.control_dir / 'manual-off'
         self.last_rgb = None
         self.sent_at = 0
         self.ready = False
@@ -161,7 +169,25 @@ class Light:
                        check=True, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=3)
 
+    @contextmanager
+    def control_lock(self):
+        self.control_dir.mkdir(parents=True, exist_ok=True)
+        with (self.control_dir / 'control.lock').open('a') as lock:
+            # Share this lock with blink-status: an in-flight RGB write must
+            # finish before manual off, so it cannot relight the device later.
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+    def turn_off(self):
+        with self.control_lock():
+            self.paused.touch()
+            self._show('off')
+
     def show(self, state):
+        with self.control_lock():
+            self._show('off' if self.paused.exists() else state)
+
+    def _show(self, state):
         if time.monotonic() < self.retry_at:
             return
         rgb = COLORS[state]
@@ -191,16 +217,21 @@ def main():
     parser.add_argument('--tool', default='/opt/homebrew/bin/blink1-tool')
     parser.add_argument('--serial', default='', help='Device serial; defaults to the first Blink(1)')
     parser.add_argument('--status', action='store_true', help='Print detected state without touching USB')
-    parser.add_argument('--state', choices=COLORS, help='Set a manual state (stop the service first)')
+    parser.add_argument('--state', choices=COLORS, help='Set a manual state; off persistently pauses automation')
     parser.add_argument('--log', default=str(Path.home() / 'Library/Logs/CodexBlink/service.log'))
     args = parser.parse_args()
     if args.status:
         state, active = CodexState(args.codex_home).current()
-        print(json.dumps({'state': state, 'active_chats': active}))
+        paused = (control_directory() / 'manual-off').exists()
+        print(json.dumps({'state': 'off' if paused else state, 'agent_state': state,
+                          'manual_off': paused, 'active_chats': active}))
         return
     light = Light(args.tool, args.serial)
     if args.state:
-        light.show(args.state)
+        if args.state == 'off':
+            light.turn_off()
+        else:
+            light.show(args.state)
         return
     Path(args.log).parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s',
@@ -222,6 +253,8 @@ def main():
             if source is None:
                 source = CodexState(args.codex_home)
             state, count = source.current()
+            if light.paused.exists():
+                state = 'off'
             if (state, count) != previous:
                 logging.info('state=%s active_chats=%s', state, count)
                 previous = (state, count)

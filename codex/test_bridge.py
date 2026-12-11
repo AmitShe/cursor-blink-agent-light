@@ -1,11 +1,15 @@
 import datetime
 import json
+import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 
-from codex_blink import CodexState, Turn, call_state
+from codex_blink import CodexState, Turn, Light, call_state
 from install import install_progress, START, END
 
 
@@ -62,6 +66,89 @@ class EventTests(unittest.TestCase):
     def test_escalated_and_nested_calls(self):
         self.assertEqual(call_state('exec', 'tools.exec_command({cmd:"ls",sandbox_permissions:"require_escalated"})'), 'waiting')
         self.assertEqual(call_state('exec', 'await tools.mcp__service__read({})'), 'attention')
+
+
+class ManualOffTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = Path(self.folder.name)
+        self.trace = self.root / 'usb.jsonl'
+        self.tool = self.root / 'blink1-tool'
+        self.tool.write_text('#!/usr/bin/python3\nimport json,os,sys\nwith open(os.environ["BLINK_TEST_TRACE"],"a") as f: f.write(json.dumps(sys.argv[1:])+"\\n")\n')
+        self.tool.chmod(0o755)
+        self.env = patch.dict(os.environ, {'BLINK_CONTROL_DIR': str(self.root / 'control'),
+                                          'BLINK1_TOOL': str(self.tool),
+                                          'BLINK_TEST_TRACE': str(self.trace),
+                                          'BLINK_QUESTION_PID_FILE': str(self.root / 'question.pid')})
+        self.env.start()
+        package = Path(__file__).resolve().parent
+        self.cli = package / 'bin/blink-status'
+        if not self.cli.exists():
+            self.cli = package.parent / 'bin/blink-status'
+
+    def tearDown(self):
+        self.env.stop()
+        self.folder.cleanup()
+
+    def manual(self, state):
+        subprocess.run(['bash', str(self.cli), state], check=True, capture_output=True)
+
+    def last_color(self):
+        commands = [json.loads(line) for line in self.trace.read_text().splitlines()]
+        colors = [cmd[cmd.index('--rgb') + 1] if '--rgb' in cmd else '0,0,0'
+                  for cmd in commands if '--rgb' in cmd or '--off' in cmd]
+        return colors[-1]
+
+    def test_manual_off_survives_heartbeat_service_restart_and_agent_commands(self):
+        light = Light(str(self.tool), '')
+        light.show('working')
+        self.manual('off')
+        self.assertEqual(self.last_color(), '0,0,0')
+        light.sent_at = float('-inf')
+        light.show('working')
+        self.assertEqual(self.last_color(), '0,0,0', 'Heartbeat must respect manual off')
+        Light(str(self.tool), '').show('finished')
+        self.manual('working')
+        self.assertEqual(self.last_color(), '0,0,0', 'Restart and agent commands must respect manual off')
+
+    def test_explicit_on_resumes_automatic_state(self):
+        self.manual('off')
+        self.manual('on')
+        Light(str(self.tool), '').show('finished')
+        self.assertEqual(self.last_color(), '0,255,0')
+
+    def test_python_manual_off_also_persists(self):
+        script = Path(__file__).resolve().parent / 'codex_blink.py'
+        subprocess.run(['/usr/bin/python3', str(script), '--tool', str(self.tool), '--state', 'off'], check=True)
+        Light(str(self.tool), '').show('working')
+        self.assertEqual(self.last_color(), '0,0,0')
+
+    def test_off_waits_for_inflight_rgb_write(self):
+        light = Light(str(self.tool), '')
+        light.ready = True
+        entered, release = threading.Event(), threading.Event()
+        command = light.command
+
+        def delayed_command(*args):
+            entered.set()
+            release.wait(3)
+            command(*args)
+
+        light.command = delayed_command
+        worker = threading.Thread(target=light.show, args=('working',))
+        worker.start()
+        self.assertTrue(entered.wait(2))
+        process = subprocess.Popen(['bash', str(self.cli), 'off'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                process.wait(timeout=0.15)
+        finally:
+            release.set()
+            worker.join(timeout=3)
+        stdout, stderr = process.communicate(timeout=3)
+        self.assertEqual(process.returncode, 0, stderr.decode())
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(self.last_color(), '0,0,0')
 
 
 class ProgressInstallTests(unittest.TestCase):

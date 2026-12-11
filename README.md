@@ -76,8 +76,16 @@ blink-status terminal   # purple
 blink-status finished   # green
 blink-status error      # red blink
 blink-status off        # off
+blink-status on         # re-enable automatic colors after manual off
 blink-status reset      # fix startup-behavior glitches
 ```
+
+`blink-status off` persistently disables automatic colors until `blink-status on`
+(aliases: `auto`, `resume`). Agent hooks and the Codex service respect this setting,
+including after service restart or USB reconnection. Ordinary color commands do
+not resume a manually disabled light. This uses shared state under
+`~/Library/Application Support/CodexBlink/`; direct `blink1-tool --off` does not
+set the persistent override. See [Codex manual control](codex/README.md#manual-off-and-resume).
 
 ## Hook events wired
 
