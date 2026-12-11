@@ -1,8 +1,19 @@
-# Cursor Blink(1) Agent Light
+# Cursor & Codex Blink(1) Agent Light
 
 USB status light for Cursor Agent using a [Blink(1)](https://blink1.thingm.com/) and `blink1-tool`.
 
-No Node service, daemon, or background server.
+The Cursor integration requires no daemon or background server. The optional Codex Desktop integration uses a local macOS LaunchAgent.
+
+## Codex Desktop
+
+Install the Codex bridge and optional colored chat progress updates:
+
+```bash
+brew install blink1
+python3 codex/install.py --install-progress-instructions
+```
+
+See [Codex setup, colors, progress updates, and limitations](codex/README.md). For Cursor, continue with the setup below.
 
 ## What this package contains
 
@@ -147,3 +158,4 @@ If you customize this setup, save these paths:
 7. Optional: `no-rules-workspace/.cursor/rules/blink-agent-light.mdc`
 
 This repo folder is a portable copy of items 1–5 plus install docs.
+
