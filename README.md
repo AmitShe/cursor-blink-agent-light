@@ -10,6 +10,13 @@ The Cursor integration requires no daemon or background server. The optional Cod
 
 Unzip, drag **Codex Blink.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically.
 
+<p>
+  <img src="codex/screenshots/macos-virtual.png" alt="macOS app in virtual mode, showing a blue tests-running indicator and on/off controls" width="320">
+  <img src="codex/screenshots/macos-manual-off.png" alt="macOS app manually switched off, showing a gray bulb and persistent off status" width="320">
+</p>
+
+*Virtual mode while tests are running, and persistent manual off. The app interface is in Hebrew.*
+
 The app is ad-hoc signed, not Apple notarized. If macOS blocks first launch, follow [Apple's Open Anyway instructions](https://support.apple.com/en-us/102445) under Privacy & Security. See [full app setup, privacy, building, tests, and USB options](codex/README.md).
 
 ## Codex Desktop
