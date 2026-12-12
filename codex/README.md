@@ -4,7 +4,7 @@ Native menu-bar status light for Codex Desktop, with an optional Blink(1) USB de
 
 ## Download the ready-to-run app
 
-[Download Codex Blink v1.1.0 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.1.0/Codex-Blink-v1.1.0-universal.zip).
+[Download Codex Blink v1.2.0 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.2.0/Codex-Blink-v1.2.0-universal.zip).
 
 1. Unzip the download and drag **Codex Blink.app** to **Applications**.
 2. Open it and click the bulb in the menu bar.
@@ -40,7 +40,7 @@ python3 codex/install-menubar.py
 
 This builds `~/Applications/Codex Blink.app` and starts a per-user login agent. The bridge is optional. In the standalone package, run `python3 install-menubar.py`. Add `--universal` to build for both CPU architectures, or use `--build-only --app PATH` to produce a bundle without installing a login agent.
 
-Click the bulb in the menu bar to open Hebrew **הדלקה** / **כיבוי** controls. The icon, panel bulb, and color label follow the RGB reported by the USB device, sampled every 0.25 seconds, including automatic blinking and changes made from Terminal. The reader selects the tool and device serial from the bridge's LaunchAgent configuration. It skips samples while a USB writer holds the shared lock. Off or unavailable devices appear gray; disconnects clear the previous color. LED gamma correction is converted for screen display so mixed colors remain recognizable. Sampling adds a small delay and does not reproduce every frame of a fade.
+Click the bulb in the menu bar to open Hebrew **הדלקה** / **כיבוי** controls. While enabled, the icon, panel bulb, and color label follow the RGB reported by the USB device, sampled every 0.25 seconds, including automatic blinking and changes made from Terminal. Mk2/Mk3 readback uses native IOKit feature reports without launching a process per sample; the CLI remains a fallback for unsupported devices or failed native access. The reader selects the tool and device serial from the bridge's LaunchAgent configuration. It skips samples while a USB writer holds the shared lock. Manual off appears gray; a missing USB device falls back to the virtual monitor. LED gamma correction is converted for screen display so mixed colors remain recognizable. Sampling adds a small delay and does not reproduce every frame of a fade.
 
 If hardware, `blink1-tool`, or the bridge CLI is absent, the app switches to **מצב וירטואלי · ללא נורה**, using its native read-only SQLite/JSONL monitor instead of USB. Reconnecting a configured USB device restores hardware readback automatically. The UI labels the current mode. `--virtual` forces virtual mode when launching the app executable for testing. The virtual monitor shares the bridge's state mapping and history-projection limitations described below.
 
@@ -76,13 +76,30 @@ Across multiple active chats, attention states take priority. Green appears when
 
 ## How detection works and its limits
 
-The bridge reads `~/.codex/thread_history_1.sqlite`, `~/.codex/state_5.sqlite`, and active JSONL session files. These are internal Codex formats. No chat text is copied to logs. State is polled every 0.3 seconds; USB colors are refreshed every five seconds to handle reconnection. A failed USB command is retried after ten seconds.
+The bridge reads `~/.codex/thread_history_1.sqlite`, `~/.codex/state_5.sqlite`, and active JSONL session files. These are internal Codex formats. No chat text is copied to logs. While enabled, state is polled every 0.3 seconds; USB colors are refreshed every five seconds to handle reconnection. Unchanged database catalogs are reused until SQLite data versions change, and unchanged rollout files are not reopened. A failed USB command is retried after ten seconds.
 
 Manual off takes precedence over automatic colors. `blink-status off` writes a persistent `manual-off` flag in `~/Library/Application Support/CodexBlink/`. Heartbeats, chat activity, service restarts, login, and USB reconnection keep the device off while the flag exists. Only explicit `blink-status on` (aliases: `auto`, `resume`) removes the flag. Ordinary agent state commands, including those from Cursor hooks, cannot clear it. `reset` preserves the existing pause setting.
 
 Start and completion detection depend on Codex's history projection. An old resumed chat with a stale projection may not be detected; the bridge does not rebuild Codex history. Tool colors cover the tool call, not the full lifetime of any background process it starts. Test detection uses common command names. Yellow indicates a `require_escalated` request and can also appear when approval is automatic. Cyan is detected for user-input tools, not questions written in ordinary prose.
 
 [Codex cloud orchestration does not support local command hooks](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration), so this bridge works independently of hooks and preserves the existing Codex notification configuration.
+
+## Resource use and manual-off sleep
+
+Version 1.2 stops Codex/USB scanning during manual off. The menu-bar app removes its refresh timer and waits for directory-change notifications. The Python bridge closes its history connection, stops heartbeat writes, and waits through kqueue (with a one-second signal/shutdown check). Removing the manual-off flag wakes updates without needing to relaunch either process. The processes remain resident; manual off is a sleeping mode rather than process termination.
+
+While enabled, the app publishes UI state and rebuilds its menu-bar image only when the visible state changes. It reads supported devices through IOKit instead of spawning `blink1-tool` four times per second. The popover is constructed on open and released on close.
+
+Measured on the same Mac mini over 10 seconds per mode, with the popover closed:
+
+| Process / mode | Before CPU | After CPU | Background child launches before → after |
+|---|---:|---:|---:|
+| Menu-bar app, manually off | 11.17% | 0.10% | 38 → 0 |
+| Menu-bar app, enabled | 10.87% | 1.10% | 39 → 0 |
+| Python bridge, manually off | 0.90% | 0.00% | 2 → 0 |
+| Python bridge, enabled | 0.70% | 0.60% | 2 → 2 |
+
+CPU is measured per logical core for each parent process; short-lived child-process CPU is excluded. These are short local measurements, not guarantees for every Mac or workload. Enabled-mode bridge heartbeats intentionally remain. Memory measurements are included in the raw report but are not treated as a before/after improvement because the old process had been resident much longer. See [measurement data](performance/mac-mini-v1.2.json).
 
 ## Installed files
 
@@ -145,7 +162,7 @@ Run the native menu-bar integration tests from the repository root:
 bash codex/test-menubar.sh
 ```
 
-These tests use fake USB commands and temporary Codex databases. They cover hardware colors, disconnect fallback, configured-device selection, clean-machine virtual operation, native on/off, concurrent chats, questions, partial JSONL records, and persistent virtual off across restarts.
+These tests use fake USB commands and temporary Codex databases. They also assert zero USB work and no periodic refresh timer during manual off, filesystem-triggered wake/resume, unchanged-value publication suppression, and paused bridge scan/heartbeat suppression. They cover hardware colors, disconnect fallback, configured-device selection, clean-machine virtual operation, native on/off, concurrent chats, questions, partial JSONL records, and persistent virtual off across restarts.
 
 ## Uninstall
 

@@ -15,6 +15,7 @@ from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 import re
+import select
 import signal
 import sqlite3
 import subprocess
@@ -96,6 +97,8 @@ class Turn:
             self.pending.pop(payload.get('call_id', ''), None)
 
     def refresh(self):
+        if self.path.stat().st_size == self.offset:
+            return
         with self.path.open('rb') as f:
             if self.offset > os.fstat(f.fileno()).st_size:
                 self.offset = 0
@@ -122,6 +125,9 @@ class CodexState:
     def __init__(self, codex_home):
         self.home = Path(codex_home)
         self.turns = {}
+        self.versions = None
+        self.active = []
+        self.latest = None
         self.db = sqlite3.connect((self.home / 'thread_history_1.sqlite').as_uri() + '?mode=ro', uri=True, timeout=1)
         self.db.execute('ATTACH DATABASE ? AS state', ((self.home / 'state_5.sqlite').as_uri() + '?mode=ro',))
 
@@ -129,7 +135,12 @@ class CodexState:
         # Guardian reviews and subagent turns must not finish the main chat's light.
         base = """FROM thread_turns h JOIN state.threads t ON t.id=h.thread_id
                   WHERE t.source NOT LIKE '%subagent%' AND t.archived=0"""
-        active = self.db.execute('SELECT h.turn_id,t.rollout_path,h.rollout_byte_offset ' + base + " AND h.status='inProgress'").fetchall()
+        versions = tuple(self.db.execute('PRAGMA ' + schema + '.data_version').fetchone()[0] for schema in ('main', 'state'))
+        if versions != self.versions:
+            active = self.db.execute('SELECT h.turn_id,t.rollout_path,h.rollout_byte_offset ' + base + " AND h.status='inProgress'").fetchall()
+            latest = None if active else self.db.execute('SELECT h.status ' + base + ' ORDER BY h.started_at DESC,h.rollout_ordinal DESC LIMIT 1').fetchone()
+            self.active, self.latest, self.versions = active, latest, versions
+        active = self.active
         live = set()
         states = []
         for turn_id, path, offset in active:
@@ -147,10 +158,69 @@ class CodexState:
         self.turns = {k: v for k, v in self.turns.items() if k in live}
         if states:
             return max(states, key=lambda s: PRIORITY[s]), len(active)
-        latest = self.db.execute('SELECT h.status ' + base + ' ORDER BY h.started_at DESC,h.rollout_ordinal DESC LIMIT 1').fetchone()
+        latest = self.latest
         if latest is None:
             return 'off', 0
         return ('error' if latest[0] == 'failed' else 'finished'), 0
+
+
+class PauseWake:
+    def __init__(self, directory):
+        self.queue = None
+        self.descriptor = None
+        if hasattr(select, 'kqueue'):
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+                self.descriptor = os.open(directory, os.O_RDONLY)
+                self.queue = select.kqueue()
+                event = select.kevent(self.descriptor, filter=select.KQ_FILTER_VNODE,
+                                     flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
+                                     fflags=select.KQ_NOTE_WRITE | select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME)
+                self.queue.control([event], 0, 0)
+            except OSError:
+                self.close()
+
+    def wait(self):
+        if self.queue is None:
+            time.sleep(1)
+        else:
+            # The timeout also lets SIGTERM finish promptly; no Codex or USB
+            # scanning happens while this waits for manual-off to be removed.
+            self.queue.control(None, 1, 1)
+
+    def close(self):
+        if self.queue is not None:
+            self.queue.close()
+            self.queue = None
+        if self.descriptor is not None:
+            os.close(self.descriptor)
+            self.descriptor = None
+
+
+class Bridge:
+    def __init__(self, home, light, source_factory=CodexState):
+        self.home, self.light, self.source_factory = home, light, source_factory
+        self.source = None
+        self.paused = False
+
+    def close(self):
+        if self.source is not None:
+            self.source.db.close()
+            self.source = None
+
+    def poll(self):
+        if self.light.paused.exists():
+            self.close()
+            if not self.paused:
+                self.light.show('off')
+            self.paused = True
+            return 'off', None
+        self.paused = False
+        if self.source is None:
+            self.source = self.source_factory(self.home)
+        state, count = self.source.current()
+        self.light.show(state)
+        return state, count
 
 
 class Light:
@@ -245,29 +315,29 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     previous = None
-    source = None
+    bridge = Bridge(args.codex_home, light)
+    wake = PauseWake(light.control_dir)
     last_error = 0
     logging.info('Bridge started; serial=%s', args.serial)
     while running:
         try:
-            if source is None:
-                source = CodexState(args.codex_home)
-            state, count = source.current()
-            if light.paused.exists():
-                state = 'off'
+            state, count = bridge.poll()
             if (state, count) != previous:
                 logging.info('state=%s active_chats=%s', state, count)
                 previous = (state, count)
-            light.show(state)
         except (sqlite3.Error, OSError, ValueError) as exc:
             if time.monotonic() - last_error > 30:
                 logging.error('Cannot read Codex state: %s', type(exc).__name__)
                 last_error = time.monotonic()
-            if source:
-                source.db.close()
-            source = None
-        time.sleep(0.3)
-    light.show('off')
+            bridge.close()
+        if bridge.paused:
+            wake.wait()
+        else:
+            time.sleep(0.3)
+    bridge.close()
+    wake.close()
+    if not bridge.paused:
+        light.show('off')
     logging.info('Bridge stopped')
 
 

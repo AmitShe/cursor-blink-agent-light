@@ -45,6 +45,8 @@ struct ControlTests {
         let recordedArguments = directory.appendingPathComponent("arguments.txt")
         setenv("BLINK_TEST_RGB", response.path, 1)
         setenv("BLINK_TEST_ARGUMENTS", recordedArguments.path, 1)
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("manual-off"))
+        control.refresh()
         try "#!/bin/bash\nprintf '%s\\n' \"$@\" > \"$BLINK_TEST_ARGUMENTS\"\ncat \"$BLINK_TEST_RGB\"\n".write(to: usb, atomically: true, encoding: .utf8)
         let cases: [(String, LampRGB)] = [
             ("0xff,0x00,0x00", LampRGB(red: 255, green: 0, blue: 0)),
@@ -76,7 +78,7 @@ struct ControlTests {
         print("PASS: busy USB writer preserves previous color without blocking")
         try "invalid device output".write(to: response, atomically: true, encoding: .utf8)
         await control.refreshColor()
-        precondition(control.virtualMode && control.agentState == nil && control.rgb?.isOff == true)
+        precondition(control.virtualMode && control.agentState == nil && control.rgb == nil)
         try "#!/bin/bash\nexit 1\n".write(to: usb, atomically: true, encoding: .utf8)
         await control.refreshColor()
         precondition(control.virtualMode && control.agentState == nil)

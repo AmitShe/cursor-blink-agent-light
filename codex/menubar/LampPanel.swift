@@ -24,7 +24,7 @@ struct LampPanel: View {
                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("נורת הסוכן").font(.system(size: 18, weight: .semibold))
-                    Text(control.virtualMode ? "מצב וירטואלי · ללא נורה" : "מחובר לנורת USB")
+                    Text(control.paused ? "עדכונים מושהים" : (control.virtualMode ? "מצב וירטואלי · ללא נורה" : "מחובר לנורת USB"))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)

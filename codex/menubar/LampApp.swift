@@ -2,34 +2,35 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class LampApp: NSObject, NSApplicationDelegate {
+final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let control = LampControl(forceVirtual: CommandLine.arguments.contains("--virtual"))
     private var item: NSStatusItem!
     private let popover = NSPopover()
-    private var timer: Timer?
+    private var updates: LampUpdates?
+    private var lastIcon: IconState?
+
+    private struct IconState: Equatable {
+        let rgb: LampRGB?
+        let symbol: String
+        let description: String
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.target = self
         item.button?.action = #selector(togglePanel)
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: LampPanel(control: control))
+        popover.delegate = self
         popover.contentSize = NSSize(width: 320, height: 260)
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
-        }
-    }
-
-    private func refresh() {
-        control.refresh()
-        Task {
-            await control.refreshColor()
-            updateIcon()
-        }
+        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CodexBlink")
+        updates = LampUpdates(control: control, directory: directory) { [weak self] in self?.updateIcon() }
+        updates?.refresh()
     }
 
     private func updateIcon() {
+        let state = IconState(rgb: control.rgb, symbol: control.symbolName, description: control.colorDescription)
+        guard state != lastIcon else { return }
+        lastIcon = state
         let color = control.lampColor
         let configuration = NSImage.SymbolConfiguration(paletteColors: [color])
         let image = NSImage(systemSymbolName: control.symbolName, accessibilityDescription: "נורת הסוכן")?
@@ -45,13 +46,20 @@ final class LampApp: NSObject, NSApplicationDelegate {
         if popover.isShown {
             popover.performClose(nil)
         } else {
-            refresh()
+            updates?.refresh()
+            if popover.contentViewController == nil {
+                popover.contentViewController = NSHostingController(rootView: LampPanel(control: control))
+            }
             NSApplication.shared.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func popoverDidClose(_ notification: Notification) { popover.contentViewController = nil }
+
+    func applicationWillTerminate(_ notification: Notification) { updates?.stop() }
 }
 
 @main

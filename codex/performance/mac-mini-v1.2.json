@@ -1,0 +1,88 @@
+{
+  "notes": {
+    "duration": "10 seconds per mode",
+    "cpu": "percent of one logical core; parent process only",
+    "ui": "popover closed",
+    "ui_click_automation": "unavailable due to Computer Use timeout; model, event-wake and live USB tests passed"
+  },
+  "before": {
+    "paused": {
+      "mode": "before-paused",
+      "duration_seconds": 10.03,
+      "manual_off": true,
+      "services": [
+        {
+          "service": "com.amitsheffer.codex-blink",
+          "cpu_percent_one_core": 0.9,
+          "resident_memory_mib": 11.3,
+          "child_launches": 2
+        },
+        {
+          "service": "com.amitsheffer.codex-blink-menubar",
+          "cpu_percent_one_core": 11.17,
+          "resident_memory_mib": 27.9,
+          "child_launches": 38
+        }
+      ]
+    },
+    "enabled": {
+      "mode": "before-enabled",
+      "duration_seconds": 10.03,
+      "manual_off": false,
+      "services": [
+        {
+          "service": "com.amitsheffer.codex-blink",
+          "cpu_percent_one_core": 0.7,
+          "resident_memory_mib": 11.9,
+          "child_launches": 2
+        },
+        {
+          "service": "com.amitsheffer.codex-blink-menubar",
+          "cpu_percent_one_core": 10.87,
+          "resident_memory_mib": 30.9,
+          "child_launches": 39
+        }
+      ]
+    }
+  },
+  "after": {
+    "paused": {
+      "mode": "final-paused",
+      "duration_seconds": 10.03,
+      "manual_off": true,
+      "services": [
+        {
+          "service": "com.amitsheffer.codex-blink",
+          "cpu_percent_one_core": 0.0,
+          "resident_memory_mib": 6.8,
+          "child_launches": 0
+        },
+        {
+          "service": "com.amitsheffer.codex-blink-menubar",
+          "cpu_percent_one_core": 0.1,
+          "resident_memory_mib": 69.8,
+          "child_launches": 0
+        }
+      ]
+    },
+    "enabled": {
+      "mode": "final-enabled",
+      "duration_seconds": 10.03,
+      "manual_off": false,
+      "services": [
+        {
+          "service": "com.amitsheffer.codex-blink",
+          "cpu_percent_one_core": 0.6,
+          "resident_memory_mib": 15.6,
+          "child_launches": 2
+        },
+        {
+          "service": "com.amitsheffer.codex-blink-menubar",
+          "cpu_percent_one_core": 1.1,
+          "resident_memory_mib": 70.4,
+          "child_launches": 0
+        }
+      ]
+    }
+  }
+}

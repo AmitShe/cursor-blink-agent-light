@@ -9,7 +9,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from codex_blink import CodexState, Turn, Light, call_state
+from codex_blink import CodexState, Turn, Light, Bridge, call_state
 from install import install_progress, START, END
 
 
@@ -150,6 +150,45 @@ class ManualOffTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.assertEqual(self.last_color(), '0,0,0')
 
+    def test_paused_bridge_stops_database_scans_and_repeated_usb_writes(self):
+        class Source:
+            def __init__(self):
+                self.db = self
+                self.scans = 0
+                self.closed = False
+            def current(self):
+                self.scans += 1
+                return 'working', 1
+            def close(self):
+                self.closed = True
+
+        source = Source()
+        factory = []
+        def create(_):
+            factory.append(True)
+            return source
+
+        self.manual('off')
+        light = Light(str(self.tool), '')
+        bridge = Bridge(self.root, light, create)
+        bridge.poll()
+        initial = self.trace.read_text()
+        for _ in range(20):
+            bridge.poll()
+        self.assertEqual(factory, [])
+        self.assertEqual(self.trace.read_text(), initial)
+        self.manual('on')
+        self.assertEqual(bridge.poll(), ('working', 1))
+        self.assertEqual(source.scans, 1)
+        self.manual('off')
+        bridge.poll()
+        self.assertTrue(source.closed)
+        initial = self.trace.read_text()
+        for _ in range(20):
+            bridge.poll()
+        self.assertEqual(source.scans, 1)
+        self.assertEqual(self.trace.read_text(), initial)
+
 
 class ProgressInstallTests(unittest.TestCase):
     def test_preserves_existing_instructions_and_is_idempotent(self):
@@ -227,6 +266,23 @@ class DatabaseTests(unittest.TestCase):
         self.add('two', 'failed', 2)
         reader = CodexState(self.home)
         self.assertEqual(reader.current(), ('error', 0))
+        reader.db.close()
+
+    def test_unchanged_history_reuses_catalog_but_reads_new_tool_events(self):
+        self.add('one', 'inProgress', 1)
+        reader = CodexState(self.home)
+        queries = []
+        reader.db.set_trace_callback(queries.append)
+        for _ in range(20):
+            self.assertEqual(reader.current(), ('working', 1))
+        scans = [q for q in queries if q.startswith('SELECT h.turn_id')]
+        self.assertEqual(len(scans), 1)
+        with (self.home / 'one.jsonl').open('a') as f:
+            f.write(json.dumps(response('function_call', name='request_user_input', call_id='q')) + '\n')
+        self.assertEqual(reader.current(), ('question', 1))
+        self.history.execute("UPDATE thread_turns SET status='completed'")
+        self.history.commit()
+        self.assertEqual(reader.current(), ('finished', 0))
         reader.db.close()
 
 

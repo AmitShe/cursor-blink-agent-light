@@ -6,7 +6,7 @@ The Cursor integration requires no daemon or background server. The optional Cod
 
 ## macOS app — no USB light required
 
-[Download Codex Blink v1.1.0 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.1.0/Codex-Blink-v1.1.0-universal.zip)
+[Download Codex Blink v1.2.0 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.2.0/Codex-Blink-v1.2.0-universal.zip)
 
 Unzip, drag **Codex Blink.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically.
 
@@ -18,6 +18,8 @@ Unzip, drag **Codex Blink.app** to **Applications**, open it, and click the bulb
 </p>
 
 *Virtual mode while tests are running, and persistent manual off. The app interface is in Hebrew.*
+
+Version 1.2 suspends Codex/USB scanning during manual off, wakes on filesystem events, avoids unchanged UI redraws, and uses native USB readback. [Measured resource improvements](codex/README.md#resource-use-and-manual-off-sleep).
 
 The app is ad-hoc signed, not Apple notarized. If macOS blocks first launch, follow [Apple's Open Anyway instructions](https://support.apple.com/en-us/102445) under Privacy & Security. See [full app setup, privacy, building, tests, and USB options](codex/README.md).
 
@@ -183,4 +185,5 @@ If you customize this setup, save these paths:
 7. Optional: `no-rules-workspace/.cursor/rules/blink-agent-light.mdc`
 
 This repo folder is a portable copy of items 1–5 plus install docs.
+
 

@@ -47,6 +47,7 @@ final class LampControl: ObservableObject {
     private let directory: URL
     private let usbTool: URL
     private let serial: String?
+    private let nativeReader: NativeBlinkReader?
     private let monitor: CodexMonitor
     private let forceVirtual: Bool
     private var readingColor = false
@@ -81,18 +82,29 @@ final class LampControl: ObservableObject {
             return arguments[index + 1]
         }
         self.usbTool = usbTool ?? URL(fileURLWithPath: argument("--tool") ?? "/opt/homebrew/bin/blink1-tool")
-        self.serial = serial ?? argument("--serial")
+        let selectedSerial = serial ?? argument("--serial")
+        self.serial = selectedSerial
+        self.nativeReader = usbTool == nil && !forceVirtual ? NativeBlinkReader(serial: selectedSerial) : nil
         refresh()
     }
 
     func refreshColor() async {
         guard !readingColor else { return }
+        refresh()
+        if paused {
+            let off = LampRGB(red: 0, green: 0, blue: 0)
+            if rgb != off { rgb = off }
+            return
+        }
         readingColor = true
         defer { readingColor = false }
-        let tool = usbTool, serial = serial, directory = directory, monitor = monitor
+        let tool = usbTool, serial = serial, directory = directory, monitor = monitor, nativeReader = nativeReader
         let useHardware = !forceVirtual && FileManager.default.isExecutableFile(atPath: command.path)
         let result: (skip: Bool, color: LampRGB?, virtual: Bool, state: AgentState?) = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
+                if FileManager.default.fileExists(atPath: directory.appendingPathComponent("manual-off").path) {
+                    continuation.resume(returning: (true, nil, false, nil)); return
+                }
                 do {
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                     if useHardware && FileManager.default.isExecutableFile(atPath: tool.path) {
@@ -104,6 +116,9 @@ final class LampControl: ObservableObject {
                                 continuation.resume(returning: (true, nil, false, nil)); return
                             }
                             defer { flock(descriptor, LOCK_UN) }
+                            if let color = nativeReader?.read() {
+                                continuation.resume(returning: (false, color, false, nil)); return
+                            }
                             let process = Process()
                             process.executableURL = tool
                             process.arguments = (serial.map { ["--id", $0] } ?? []) + ["--rgbread"]
@@ -124,15 +139,20 @@ final class LampControl: ObservableObject {
                 continuation.resume(returning: (false, paused ? LampRGB(red: 0, green: 0, blue: 0) : state?.color(), true, state))
             }
         }
-        if !result.skip {
-            rgb = result.color
-            virtualMode = result.virtual
-            agentState = result.state
+        refresh()
+        if paused {
+            let off = LampRGB(red: 0, green: 0, blue: 0)
+            if rgb != off { rgb = off }
+        } else if !result.skip {
+            if rgb != result.color { rgb = result.color }
+            if virtualMode != result.virtual { virtualMode = result.virtual }
+            if agentState != result.state { agentState = result.state }
         }
     }
 
     func refresh() {
-        paused = FileManager.default.fileExists(atPath: directory.appendingPathComponent("manual-off").path)
+        let value = FileManager.default.fileExists(atPath: directory.appendingPathComponent("manual-off").path)
+        if paused != value { paused = value }
     }
 
     func setEnabled(_ enabled: Bool) async {
