@@ -4,6 +4,8 @@ import SwiftUI
 @MainActor
 final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let control = LampControl(forceVirtual: CommandLine.arguments.contains("--virtual"))
+    private let toastSettings = ToastSettings()
+    private lazy var toasts = StatusToasts(settings: toastSettings, presenter: ToastPresenter())
     private var item: NSStatusItem!
     private let popover = NSPopover()
     private var updates: LampUpdates?
@@ -21,13 +23,15 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.action = #selector(togglePanel)
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentSize = NSSize(width: 320, height: 260)
+        popover.contentSize = NSSize(width: 320, height: 320)
         let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CodexBlink")
         updates = LampUpdates(control: control, directory: directory) { [weak self] in self?.updateIcon() }
         updates?.refresh()
     }
 
     private func updateIcon() {
+        toasts.observe(ToastStatus.snapshot(paused: control.paused, virtual: control.virtualMode,
+                                           agent: control.agentState, rgb: control.rgb))
         let state = IconState(rgb: control.rgb, symbol: control.symbolName, description: control.colorDescription)
         guard state != lastIcon else { return }
         lastIcon = state
@@ -48,7 +52,7 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         } else {
             updates?.refresh()
             if popover.contentViewController == nil {
-                popover.contentViewController = NSHostingController(rootView: LampPanel(control: control))
+                popover.contentViewController = NSHostingController(rootView: LampPanel(control: control, toastSettings: toastSettings))
             }
             NSApplication.shared.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -59,7 +63,7 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) { popover.contentViewController = nil }
 
-    func applicationWillTerminate(_ notification: Notification) { updates?.stop() }
+    func applicationWillTerminate(_ notification: Notification) { updates?.stop(); toasts.stop() }
 }
 
 @main

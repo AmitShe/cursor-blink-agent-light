@@ -6,18 +6,18 @@ The Cursor integration requires no daemon or background server. The optional Cod
 
 ## macOS app — no USB light required
 
-[Download Codex Blink v1.2.0 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.2.0/Codex-Blink-v1.2.0-universal.zip)
+[Download Codex Blink v1.3.0 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.0/Codex-Blink-v1.3.0-universal.zip)
 
-Unzip, drag **Codex Blink.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically.
+Unzip, drag **Codex Blink.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically. Status changes also show a silent, three-second toast with a colored bulb. The **הודעות סטטוס** switch in the same panel disables only the messages; the icon and light keep working. This preference is saved across restarts. [Toast behavior and screenshots](codex/README.md#status-toasts).
 
 <p>
-  <img src="codex/screenshots/macos-virtual.png" alt="macOS app in virtual mode, showing a blue tests-running indicator and on/off controls" width="320">
+  <img src="codex/screenshots/macos-virtual.png" alt="macOS app in virtual mode, showing a blue tests-running indicator, on/off controls and a separate status-notification switch" width="320">
   <img src="codex/screenshots/macos-manual-off.png" alt="macOS app manually switched off, showing a gray bulb and persistent off status" width="320">
   <img width="320" height="232" alt="image" src="https://github.com/user-attachments/assets/bd6a6339-566a-4dcd-baf0-40008b412502" />
 
 </p>
 
-*Virtual mode while tests are running, and persistent manual off. The app interface is in Hebrew.*
+*Virtual mode while tests are running, and persistent manual off. The app interface is in Hebrew; notifications have their own switch.*
 
 Version 1.2 suspends Codex/USB scanning during manual off, wakes on filesystem events, avoids unchanged UI redraws, and uses native USB readback. [Measured resource improvements](codex/README.md#resource-use-and-manual-off-sleep).
 

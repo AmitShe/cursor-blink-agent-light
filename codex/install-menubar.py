@@ -36,7 +36,7 @@ def main():
                 '/usr/bin/xcrun', 'swiftc', '-swift-version', '5', '-O',
                 '-target', architecture + '-apple-macosx13.0',
                 '-module-cache-path', str(build / 'module-cache' / architecture),
-                *(str(source / name) for name in ('CodexMonitor.swift', 'LampControl.swift', 'NativeBlinkReader.swift', 'LampUpdates.swift', 'LampPanel.swift', 'LampApp.swift')),
+                *(str(source / name) for name in ('CodexMonitor.swift', 'LampControl.swift', 'NativeBlinkReader.swift', 'LampUpdates.swift', 'StatusToasts.swift', 'LampPanel.swift', 'ToastPresenter.swift', 'LampApp.swift')),
                 '-lsqlite3', '-framework', 'IOKit', '-o', str(binary),
             ], check=True)
             binaries.append(binary)
@@ -50,8 +50,8 @@ def main():
             'CFBundleDisplayName': 'Codex Blink',
             'CFBundleExecutable': 'CodexBlinkMenu',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '1.2.0',
-            'CFBundleVersion': '3',
+            'CFBundleShortVersionString': '1.3.0',
+            'CFBundleVersion': '4',
             'LSMinimumSystemVersion': '13.0',
             'LSUIElement': True,
             'NSHighResolutionCapable': True,

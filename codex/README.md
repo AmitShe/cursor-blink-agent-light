@@ -4,11 +4,12 @@ Native menu-bar status light for Codex Desktop, with an optional Blink(1) USB de
 
 ## Download the ready-to-run app
 
-[Download Codex Blink v1.2.0 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.2.0/Codex-Blink-v1.2.0-universal.zip).
+[Download Codex Blink v1.3.0 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.0/Codex-Blink-v1.3.0-universal.zip).
 
 1. Unzip the download and drag **Codex Blink.app** to **Applications**.
 2. Open it and click the bulb in the menu bar.
 3. Use **הדלקה** / **כיבוי** to enable or pause the indicator.
+4. Use **הודעות סטטוס** to turn status toasts on or off independently.
 
 Requires macOS 13 or later. The same download supports Apple Silicon and Intel. No USB light, Python, Homebrew, developer tools, service, or Terminal setup is needed for virtual mode. With no configured USB bridge, the app automatically reads the current Mac user's local Codex history and shows the agent state in the menu bar. If Codex has not run locally yet, it displays **ממתין ל־Codex**. Virtual on/off is persistent across app restarts. It does not enable or disable Codex itself.
 
@@ -47,6 +48,19 @@ If hardware, `blink1-tool`, or the bridge CLI is absent, the app switches to **�
 Off uses the same persistent override as `blink-status off`; On resumes automatic colors. The app reports command errors without blocking the interface.
 
 The app launches at login. **סגירה** closes the control app and preserves the light's current mode; open Codex Blink from Applications to show it again. Closing the popover by clicking outside leaves the menu-bar control running.
+
+## Status toasts
+
+Version 1.3 adds a silent toast in the upper-right corner when the status changes. It shows a colored bulb and the new status for three seconds, without taking keyboard focus or intercepting clicks. Virtual mode shows the agent action; USB mode shows the observed light color. It works without a physical bulb and does not need macOS notification permission. These are local app toasts, not Notification Center alerts.
+
+The **הודעות סטטוס** switch in the menu-bar panel controls only these messages. Turning it off immediately hides a visible toast and cancels pending ones; the icon and light continue updating. The preference persists across app restarts and defaults to on. Re-enabling it does not replay old statuses.
+
+The initial status on app launch is silent. Rapid changes are combined after a half-second settling delay, with only one toast visible at a time. Dark frames during blinking do not create repeated off/on messages; sustained physical black is treated as off after one second. Toasts use one-shot tasks and add no periodic background timer.
+
+<p>
+  <img src="screenshots/macos-toast.png" alt="Blue status toast showing tests running in Hebrew" width="320">
+  <img src="screenshots/macos-toasts-muted.png" alt="Status notifications switched off while the blue light indicator remains enabled" width="320">
+</p>
 
 ## Progress updates in chat
 
@@ -162,7 +176,7 @@ Run the native menu-bar integration tests from the repository root:
 bash codex/test-menubar.sh
 ```
 
-These tests use fake USB commands and temporary Codex databases. They also assert zero USB work and no periodic refresh timer during manual off, filesystem-triggered wake/resume, unchanged-value publication suppression, and paused bridge scan/heartbeat suppression. They cover hardware colors, disconnect fallback, configured-device selection, clean-machine virtual operation, native on/off, concurrent chats, questions, partial JSONL records, and persistent virtual off across restarts.
+These tests use fake USB commands and temporary Codex databases. Toast tests cover persistent independent preferences, initial silence, change coalescing, automatic dismissal, mute cancellation, and suppression of dark blink frames. They also assert zero USB work and no periodic refresh timer during manual off, filesystem-triggered wake/resume, unchanged-value publication suppression, and paused bridge scan/heartbeat suppression. They cover hardware colors, disconnect fallback, configured-device selection, clean-machine virtual operation, native on/off, concurrent chats, questions, partial JSONL records, and persistent virtual off across restarts.
 
 ## Uninstall
 

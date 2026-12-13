@@ -1,18 +1,23 @@
 import AppKit
 import SwiftUI
 
-extension LampControl {
-    var lampColor: NSColor {
-        guard let rgb, !rgb.isOff else { return .secondaryLabelColor }
+extension LampRGB {
+    var screenColor: NSColor {
+        guard !isOff else { return .secondaryLabelColor }
         // rgbread reports LED values after gamma correction. Convert them back
         // for display so mixed colors such as orange stay recognizable on screen.
         func channel(_ value: Int) -> CGFloat { CGFloat(pow(Double(value) / 255, 1 / 2.2)) }
-        return NSColor(srgbRed: channel(rgb.red), green: channel(rgb.green), blue: channel(rgb.blue), alpha: 1)
+        return NSColor(srgbRed: channel(red), green: channel(green), blue: channel(blue), alpha: 1)
     }
+}
+
+extension LampControl {
+    var lampColor: NSColor { rgb?.screenColor ?? .secondaryLabelColor }
 }
 
 struct LampPanel: View {
     @ObservedObject var control: LampControl
+    @ObservedObject var toastSettings: ToastSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -58,6 +63,14 @@ struct LampPanel: View {
             }
             .controlSize(.large)
             .disabled(control.busy)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Toggle("הודעות סטטוס", isOn: $toastSettings.enabled)
+                    .toggleStyle(.switch).controlSize(.small)
+                    .accessibilityIdentifier("status-toasts")
+                Text("אפשר לכבות הודעות ולהשאיר את הנורה פעילה.")
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+            }
 
             if let error = control.error {
                 Text(error).font(.system(size: 11)).foregroundStyle(.red).lineLimit(4)
