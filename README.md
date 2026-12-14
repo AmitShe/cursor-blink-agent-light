@@ -4,11 +4,13 @@ Status light for Cursor and Codex, with a native macOS menu-bar app and optional
 
 The Cursor integration requires no daemon or background server. The optional Codex Desktop integration uses a local macOS LaunchAgent.
 
-## macOS app — no USB light required
+This repository is the full edition used for the author's USB-light setup. The public app without device integration is maintained separately at [agentfly-macos](https://github.com/AmitShe/agentfly-macos). Both share Codex conversation features; this edition also controls and reads the Blink(1).
 
-[Download Agentfly v1.3.3 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.3/Agentfly-v1.3.3-universal.zip) · [SHA-256 checksum](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.3/SHA256SUMS-v1.3.3)
+## macOS app — full app with optional USB light
 
-The macOS app is named **Agentfly** and uses a firefly icon, including in native macOS notifications. Version 1.3.3 removes the extra notification image, preserves the state text and colored title marker, and recognizes full usage-limit reset dates. Notifications identify each conversation or subagent in virtual mode; the menu-bar panel lists recent conversations and includes a persistent Hebrew/English picker.
+[Download Agentfly v1.3.4 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.4/Agentfly-v1.3.4-universal.zip) · [SHA-256 checksum](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.4/SHA256SUMS-v1.3.4)
+
+The macOS app is named **Agentfly** and uses a firefly icon, including in native macOS notifications. Version 1.3.4 keeps conversation monitoring active alongside USB readback: named notifications, recent conversations, and usage-limit reset times work with a connected light as well as without one. The panel includes a persistent Hebrew/English picker. The app retains paused-mode sleep, native USB sampling, cached menu images and suppression of unchanged UI updates.
 
 Unzip, quit any running older Agentfly or Codex Blink app, drag **Agentfly.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically. Status changes appear as native macOS notifications after permission is granted. The **הודעות סטטוס** switch in the same panel disables only the messages; the icon and light keep working. This preference is saved across restarts. [Notification behavior](codex/README.md#status-notifications).
 
@@ -187,5 +189,3 @@ If you customize this setup, save these paths:
 7. Optional: `no-rules-workspace/.cursor/rules/blink-agent-light.mdc`
 
 This repo folder is a portable copy of items 1–5 plus install docs.
-
-

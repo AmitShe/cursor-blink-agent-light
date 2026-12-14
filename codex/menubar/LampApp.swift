@@ -49,14 +49,7 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func updateIcon() {
         let language = languageSettings.language
-        if control.paused {
-            toasts.observeManualOff(in: language)
-        } else if control.virtualMode {
-            toasts.observeConversations(control.conversations.map { ToastStatus.conversation($0, in: language) })
-        } else {
-            toasts.observe(ToastStatus.snapshot(paused: false, virtual: false,
-                                               agent: nil, rgb: control.rgb, language: language))
-        }
+        toasts.observe(control: control, in: language)
         let description = control.colorDescription(in: language)
         let state = IconState(rgb: control.rgb, symbol: control.symbolName, description: description)
         guard state != lastIcon else { return }

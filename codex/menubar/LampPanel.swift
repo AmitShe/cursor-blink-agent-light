@@ -63,7 +63,7 @@ struct LampPanel: View {
             .controlSize(.large)
             .disabled(control.busy)
 
-            if control.virtualMode && !control.paused {
+            if !control.paused {
                 Divider()
                 Text(language.conversations)
                     .font(.system(size: 12, weight: .semibold))

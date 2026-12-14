@@ -64,8 +64,8 @@ final class LampControl: ObservableObject {
 
     func colorDescription(in language: AppLanguage) -> String {
         if paused { return language.manuallyOff }
+        if agentState == .limited, let limitResetAt { return language.limitResetDescription(limitResetAt) }
         if virtualMode {
-            if agentState == .limited, let limitResetAt { return language.limitResetDescription(limitResetAt) }
             return agentState?.label(in: language) ?? language.waitingForCodex
         }
         guard let rgb else { return language.unavailable }
@@ -114,6 +114,14 @@ final class LampControl: ObservableObject {
                 if FileManager.default.fileExists(atPath: directory.appendingPathComponent("manual-off").path) {
                     continuation.resume(returning: (true, nil, false, nil, nil, [])); return
                 }
+                // Conversation monitoring is independent of the USB transport. Keep
+                // names, usage-limit reset times and per-conversation notifications
+                // available even when the device supplies the displayed RGB.
+                let reading = monitor.currentReading()
+                let conversations = monitor.conversations()
+                func complete(color: LampRGB?, virtual: Bool, skipUSB: Bool = false) {
+                    continuation.resume(returning: (skipUSB, color, virtual, reading?.state, reading?.resetAt, conversations))
+                }
                 do {
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                     if useHardware && FileManager.default.isExecutableFile(atPath: tool.path) {
@@ -122,11 +130,11 @@ final class LampControl: ObservableObject {
                             defer { close(descriptor) }
                             // Skip a busy sample instead of competing with USB writes.
                             guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
-                                continuation.resume(returning: (true, nil, false, nil, nil, [])); return
+                                complete(color: nil, virtual: false, skipUSB: true); return
                             }
                             defer { flock(descriptor, LOCK_UN) }
                             if let color = nativeReader?.read() {
-                                continuation.resume(returning: (false, color, false, nil, nil, [])); return
+                                complete(color: color, virtual: false); return
                             }
                             let process = Process()
                             process.executableURL = tool
@@ -138,25 +146,23 @@ final class LampControl: ObservableObject {
                             let bytes = output.fileHandleForReading.readDataToEndOfFile()
                             process.waitUntilExit()
                             if process.terminationStatus == 0, let color = LampRGB.parse(String(decoding: bytes, as: UTF8.self)) {
-                                continuation.resume(returning: (false, color, false, nil, nil, [])); return
+                                complete(color: color, virtual: false); return
                             }
                         }
                     }
                 } catch { /* A missing USB tool falls through to the native monitor. */ }
-                let reading = monitor.currentReading()
-                let conversations = monitor.conversations()
-                let paused = FileManager.default.fileExists(atPath: directory.appendingPathComponent("manual-off").path)
-                continuation.resume(returning: (false, paused ? LampRGB(red: 0, green: 0, blue: 0) : reading?.state.color(),
-                                              true, reading?.state, reading?.resetAt, conversations))
+                complete(color: reading?.state.color(), virtual: true)
             }
         }
         refresh()
         if paused {
             let off = LampRGB(red: 0, green: 0, blue: 0)
             if rgb != off { rgb = off }
-        } else if !result.skip {
-            if rgb != result.color { rgb = result.color }
-            if virtualMode != result.virtual { virtualMode = result.virtual }
+        } else {
+            if !result.skip {
+                if rgb != result.color { rgb = result.color }
+                if virtualMode != result.virtual { virtualMode = result.virtual }
+            }
             if agentState != result.state { agentState = result.state }
             if limitResetAt != result.resetAt { limitResetAt = result.resetAt }
             if conversations != result.conversations { conversations = result.conversations }

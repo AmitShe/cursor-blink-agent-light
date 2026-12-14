@@ -1,5 +1,14 @@
 import Foundation
 import SQLite3
+import Combine
+import Darwin
+
+@MainActor
+final class HardwareToastRecorder: ToastPresenting {
+    var shown: [ToastStatus] = []
+    func show(_ status: ToastStatus) { shown.append(status) }
+    func cancelPending() {}
+}
 
 final class CodexFixture {
     let home: URL
@@ -172,5 +181,66 @@ struct VirtualTests {
         let states: [AgentState] = [.working, .terminal, .testing, .waiting, .question, .attention]
         precondition(Set(states.map { $0.color(at: Date(timeIntervalSince1970: 0)).name }).count == states.count)
         print("PASS: virtual colors and blinking match the shared display palette")
+
+        // A physical color must not disable any conversation features.
+        let combined = try CodexFixture(root.appendingPathComponent("combined/codex"))
+        try combined.add("alpha", name: "API tests", records: [call("test", "exec_command", "npm test")])
+        let hardwareDirectory = root.appendingPathComponent("combined/control")
+        let fakeUSB = root.appendingPathComponent("combined/usb")
+        try "#!/bin/bash\necho 'reading led 0 rgb: 0x00,0xff,0x00'\n".write(to: fakeUSB, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeUSB.path)
+        let hardware = LampControl(command: fakeUSB, directory: hardwareDirectory, usbTool: fakeUSB,
+                                   codexHome: combined.home)
+        await hardware.refreshColor()
+        let physicalGreen = LampRGB(red: 0, green: 255, blue: 0)
+        precondition(!hardware.virtualMode && hardware.rgb == physicalGreen)
+        precondition(hardware.agentState == .testing && hardware.conversations.first?.name == "API tests")
+
+        let suite = "HardwareConversationTests-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let toastSettings = ToastSettings(defaults: defaults)
+        let notices = HardwareToastRecorder()
+        let toasts = StatusToasts(settings: toastSettings, presenter: notices, settleDelay: 20_000_000)
+        defer { toasts.stop() }
+        toasts.observe(control: hardware, in: .english)
+        try combined.add("beta", name: "Reviewer", records: [call("read", "mcp__service__read")])
+        await hardware.refreshColor()
+        toasts.observe(control: hardware, in: .english)
+        try await Task.sleep(nanoseconds: 55_000_000)
+        precondition(notices.shown.count == 1 && notices.shown[0].subjectID == "beta")
+        precondition(notices.shown[0].subjectName == "Reviewer" && hardware.rgb == physicalGreen)
+        print("PASS: connected USB keeps physical RGB while named conversations and notifications stay active")
+
+        let descriptor = open(hardwareDirectory.appendingPathComponent("control.lock").path, O_RDWR)
+        precondition(descriptor >= 0 && flock(descriptor, LOCK_EX) == 0)
+        let resetError = try JSONSerialization.data(withJSONObject: ["codexErrorInfo": "usageLimitExceeded",
+                                                                     "message": "Usage limit reached. Try again at " + formatter.string(from: nextAttempt) + "."])
+        combined.status("beta", "failed", errorJSON: String(decoding: resetError, as: UTF8.self))
+        combined.status("alpha", "completed")
+        await hardware.refreshColor()
+        precondition(!hardware.virtualMode && hardware.rgb == physicalGreen)
+        precondition(hardware.agentState == .limited && hardware.limitResetAt != nil)
+        precondition(hardware.colorDescription(in: .english).contains("try again at"))
+        precondition(hardware.conversations.first { $0.id == "beta" }?.state == .limited)
+        flock(descriptor, LOCK_UN)
+        close(descriptor)
+        print("PASS: busy USB writer preserves color without delaying conversation changes or reset-time display")
+
+        var publications = 0
+        let subscription = hardware.objectWillChange.sink { publications += 1 }
+        for _ in 0..<8 { await hardware.refreshColor() }
+        precondition(publications == 0, "Unchanged hardware and conversation values must not republish")
+        subscription.cancel()
+        print("PASS: combined hardware/conversation monitoring suppresses unchanged UI publications")
+
+        try Data().write(to: hardwareDirectory.appendingPathComponent("manual-off"))
+        await hardware.refreshColor()
+        precondition(hardware.paused && hardware.rgb?.isOff == true)
+        try FileManager.default.removeItem(at: hardwareDirectory.appendingPathComponent("manual-off"))
+        await hardware.refreshColor()
+        precondition(!hardware.paused && !hardware.virtualMode && hardware.rgb == physicalGreen)
+        precondition(hardware.conversations.count == 2)
+        print("PASS: manual off remains persistent; resume restores USB and conversation monitoring together")
     }
 }

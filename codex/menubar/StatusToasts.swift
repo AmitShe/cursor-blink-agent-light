@@ -135,6 +135,19 @@ final class StatusToasts {
         }
     }
 
+    /// USB color readback and local conversation monitoring run together. Prefer
+    /// named conversation notifications; retain color-only notices without history.
+    func observe(control: LampControl, in language: AppLanguage) {
+        if control.paused {
+            observeManualOff(in: language)
+        } else if control.virtualMode || !control.conversations.isEmpty {
+            observeConversations(control.conversations.map { ToastStatus.conversation($0, in: language) })
+        } else {
+            observe(ToastStatus.snapshot(paused: false, virtual: false, agent: nil,
+                                        rgb: control.rgb, language: language))
+        }
+    }
+
     /// Existing conversations are silent on startup; new ones announce their first state.
     func observeConversations(_ statuses: [ToastStatus]) {
         switchMode(to: .conversations)
