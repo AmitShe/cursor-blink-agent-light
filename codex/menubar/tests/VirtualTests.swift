@@ -109,6 +109,21 @@ struct VirtualTests {
         precondition(monitor.current(at: reset!.addingTimeInterval(1)) == .idle)
         precondition(monitor.conversations(at: reset!.addingTimeInterval(1)).allSatisfy { $0.id != "two" })
         precondition(AppLanguage.english.limitResetDescription(reset!).contains("try again at"))
+        let day = Calendar.current.component(.day, from: nextAttempt)
+        let year = Calendar.current.component(.year, from: nextAttempt)
+        let suffix = (11...13).contains(day % 100) ? "th" :
+            (day % 10 == 1 ? "st" : day % 10 == 2 ? "nd" : day % 10 == 3 ? "rd" : "th")
+        let month = DateFormatter()
+        month.locale = Locale(identifier: "en_US_POSIX")
+        month.dateFormat = "MMM"
+        let datedMessage = "You’ve hit your usage limit. Try again at " +
+            "\(month.string(from: nextAttempt)) \(day)\(suffix), \(year) " + formatter.string(from: nextAttempt) + "."
+        let datedError = try JSONSerialization.data(withJSONObject: ["codexErrorInfo": "usageLimitExceeded",
+                                                                      "message": datedMessage])
+        fixture.status("two", "failed", errorJSON: String(decoding: datedError, as: UTF8.self))
+        let datedReset = monitor.currentReading()?.resetAt
+        precondition(datedReset != nil && abs(datedReset!.timeIntervalSince(nextAttempt)) < 60)
+        precondition(monitor.conversations().first { $0.id == "two" }?.resetAt == datedReset)
         print("PASS: usage limits stay visible with reset time, then clear at reset; missing time has a short fallback")
         print("PASS: native SQLite/JSONL monitor tracks concurrent chats, questions, tools, completion and errors; excludes guardians")
 

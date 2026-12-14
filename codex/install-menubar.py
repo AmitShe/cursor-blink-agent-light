@@ -21,6 +21,7 @@ def main():
     source = Path(__file__).resolve().parent / 'menubar'
     destination = args.app.expanduser().resolve()
     label = 'com.amitsheffer.codex-blink-menubar'
+    bundle_id = 'com.amitsheffer.agentfly'
     domain = 'gui/' + str(os.getuid())
     agent = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
     with tempfile.TemporaryDirectory(prefix='codex-blink-menu-') as temporary:
@@ -48,14 +49,14 @@ def main():
         else:
             subprocess.run(['/usr/bin/lipo', '-create', *(str(path) for path in binaries), '-output', str(executable)], check=True)
         info = {
-            'CFBundleIdentifier': label,
+            'CFBundleIdentifier': bundle_id,
             'CFBundleName': 'Agentfly',
             'CFBundleDisplayName': 'Agentfly',
             'CFBundleExecutable': 'CodexBlinkMenu',
             'CFBundleIconFile': 'AppIcon',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '1.3.2',
-            'CFBundleVersion': '10',
+            'CFBundleShortVersionString': '1.3.3',
+            'CFBundleVersion': '11',
             'LSMinimumSystemVersion': '13.0',
             'LSUIElement': True,
             'NSHighResolutionCapable': True,

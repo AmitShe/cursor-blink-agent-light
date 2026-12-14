@@ -33,33 +33,34 @@ struct ToastTests {
         precondition(language.language.lampTitle == "Agentfly")
         print("PASS: language selection persists and translates state and color labels")
 
+        let previous = UserDefaults(suiteName: suite + "-previous")!
+        let migrated = UserDefaults(suiteName: suite + "-migrated")!
+        defer {
+            previous.removePersistentDomain(forName: suite + "-previous")
+            migrated.removePersistentDomain(forName: suite + "-migrated")
+        }
+        previous.set("en", forKey: LanguageSettings.key)
+        previous.set(false, forKey: ToastSettings.key)
+        SettingsMigration.copyLegacyPreferences(into: migrated, from: previous)
+        precondition(LanguageSettings(defaults: migrated).language == .english)
+        precondition(!ToastSettings(defaults: migrated).enabled)
+        migrated.set("he", forKey: LanguageSettings.key)
+        SettingsMigration.copyLegacyPreferences(into: migrated, from: previous)
+        precondition(LanguageSettings(defaults: migrated).language == .hebrew)
+        print("PASS: Agentfly keeps existing language and notification preferences")
+
         let alphaNotice = NotificationPresenter.content(for: .conversation(
             ConversationStatus(id: "alpha", name: "Feature A", state: .testing, active: true), in: .english))
         let betaNotice = NotificationPresenter.content(for: .conversation(
             ConversationStatus(id: "beta", name: "Feature B", state: .finished, active: false), in: .english))
         precondition(alphaNotice.title == "🔵 Feature A" && alphaNotice.body == "Running tests")
-        precondition(alphaNotice.threadIdentifier == "codex-blink.alpha")
+        precondition(alphaNotice.threadIdentifier == "agentfly.alpha")
         precondition(betaNotice.title == "🟢 Feature B" && betaNotice.threadIdentifier != alphaNotice.threadIdentifier)
         precondition(NotificationPresenter.content(for: .manualOff(in: .english)).title == "⚫ Agentfly")
         precondition(NotificationPresenter.indicator(for: AgentState.error.color(at: Date(timeIntervalSince1970: 0))) == "🔴")
         precondition(NotificationPresenter.indicator(for: AgentState.waiting.color()) == "🟠")
-        let iconAsset = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("AppIcon.icns")
-        let blueIcon = NotificationPresenter.iconFile(for: AgentState.testing.color(), iconURL: iconAsset)
-        let redIcon = NotificationPresenter.iconFile(for: AgentState.error.color(at: Date(timeIntervalSince1970: 0)),
-                                                    iconURL: iconAsset)
-        precondition(blueIcon != nil && redIcon != nil)
-        let blueBitmap = NSBitmapImageRep(data: try Data(contentsOf: blueIcon!))
-        let redBitmap = NSBitmapImageRep(data: try Data(contentsOf: redIcon!))
-        let blueTail = blueBitmap?.colorAt(x: 64, y: 80)?.usingColorSpace(.deviceRGB)
-        let redTail = redBitmap?.colorAt(x: 64, y: 80)?.usingColorSpace(.deviceRGB)
-        precondition(blueTail != nil && blueTail!.blueComponent > blueTail!.redComponent * 1.4)
-        precondition(redTail != nil && redTail!.redComponent > redTail!.greenComponent * 1.4)
-        let head = blueBitmap?.colorAt(x: 64, y: 40)?.usingColorSpace(.deviceRGB)
-        precondition(head != nil && head!.redComponent > head!.blueComponent)
-        try FileManager.default.removeItem(at: blueIcon!)
-        try FileManager.default.removeItem(at: redIcon!)
-        print("PASS: native notifications show state color and group each conversation separately")
+        precondition(alphaNotice.attachments.isEmpty && betaNotice.attachments.isEmpty)
+        print("PASS: native notifications keep named, colored titles without image attachments")
 
         func status(_ state: AgentState) -> ToastStatus {
             ToastStatus.snapshot(paused: false, virtual: true, agent: state, rgb: state.color())!

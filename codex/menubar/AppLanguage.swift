@@ -55,3 +55,12 @@ final class LanguageSettings: ObservableObject {
         language = AppLanguage(rawValue: defaults.string(forKey: Self.key) ?? "") ?? .hebrew
     }
 }
+
+@MainActor
+enum SettingsMigration {
+    static func copyLegacyPreferences(into current: UserDefaults, from legacy: UserDefaults) {
+        for key in [LanguageSettings.key, ToastSettings.key] where current.object(forKey: key) == nil {
+            if let value = legacy.object(forKey: key) { current.set(value, forKey: key) }
+        }
+    }
+}

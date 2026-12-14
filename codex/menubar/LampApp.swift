@@ -27,11 +27,10 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             testPresenter = presenter
             let language = languageSettings.language
             presenter.show(ToastStatus(id: "test", subjectID: "test", subjectName: "Agentfly",
-                                       text: language.text("בדיקת התראה · גחלילית כחולה",
-                                                           "Notification test · blue firefly"),
+                                       text: language.text("בדיקת התראה", "Notification test"),
                                        color: LampRGB(red: 0, green: 0, blue: 255), language: language))
             Task {
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
                 NSApplication.shared.terminate(nil)
             }
             return
@@ -99,6 +98,9 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 @main
 struct CodexBlinkMenu {
     @MainActor static func main() {
+        if let legacy = UserDefaults(suiteName: "com.amitsheffer.codex-blink-menubar") {
+            SettingsMigration.copyLegacyPreferences(into: .standard, from: legacy)
+        }
         let app = NSApplication.shared
         let delegate = LampApp()
         app.delegate = delegate

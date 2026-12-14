@@ -170,14 +170,15 @@ final class CodexMonitor: @unchecked Sendable {
     }
 
     private static func limitResetDate(in message: String, after completed: Date) -> Date? {
-        let pattern = #"(?i)try again at\s+(\d{1,2}):(\d{2})\s*(AM|PM)?"#
+        let month = #"(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"#
+        let pattern = #"(?i)try again at\s+(?:"# + month + #"\s+(\d{1,2})(?:st|nd|rd|th)?,\s*(\d{4})\s+)?(\d{1,2}):(\d{2})\s*(AM|PM)?"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: message, range: NSRange(message.startIndex..., in: message)),
-              let hourRange = Range(match.range(at: 1), in: message),
-              let minuteRange = Range(match.range(at: 2), in: message),
+              let hourRange = Range(match.range(at: 4), in: message),
+              let minuteRange = Range(match.range(at: 5), in: message),
               let rawHour = Int(message[hourRange]), let minute = Int(message[minuteRange]),
               (0...59).contains(minute) else { return nil }
-        let marker = Range(match.range(at: 3), in: message).map { message[$0].uppercased() }
+        let marker = Range(match.range(at: 6), in: message).map { message[$0].uppercased() }
         let hour: Int
         if let marker {
             guard (1...12).contains(rawHour) else { return nil }
@@ -188,10 +189,25 @@ final class CodexMonitor: @unchecked Sendable {
         }
         let calendar = Calendar.current
         var parts = calendar.dateComponents([.year, .month, .day], from: completed)
+        let hasDate = Range(match.range(at: 1), in: message) != nil
+        if hasDate {
+            guard let monthRange = Range(match.range(at: 1), in: message),
+                  let dayRange = Range(match.range(at: 2), in: message),
+                  let yearRange = Range(match.range(at: 3), in: message),
+                  let day = Int(message[dayRange]), let year = Int(message[yearRange]),
+                  (1...31).contains(day),
+                  let monthNumber = ["jan", "feb", "mar", "apr", "may", "jun",
+                                     "jul", "aug", "sep", "oct", "nov", "dec"]
+                      .firstIndex(of: String(message[monthRange].lowercased().prefix(3))) else { return nil }
+            parts.year = year
+            parts.month = monthNumber + 1
+            parts.day = day
+        }
         parts.hour = hour
         parts.minute = minute
         parts.second = 0
         guard let sameDay = calendar.date(from: parts) else { return nil }
+        if hasDate { return sameDay > completed ? sameDay : nil }
         return sameDay > completed ? sameDay : calendar.date(byAdding: .day, value: 1, to: sameDay)
     }
 
