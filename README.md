@@ -6,9 +6,11 @@ The Cursor integration requires no daemon or background server. The optional Cod
 
 ## macOS app — no USB light required
 
-[Download Codex Blink v1.3.0 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.0/Codex-Blink-v1.3.0-universal.zip)
+[Download Agentfly v1.3.1 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/Agentfly-v1.3.1-universal.zip)
 
-Unzip, drag **Codex Blink.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically. Status changes also show a silent, three-second toast with a colored bulb. The **הודעות סטטוס** switch in the same panel disables only the messages; the icon and light keep working. This preference is saved across restarts. [Toast behavior and screenshots](codex/README.md#status-toasts).
+The macOS app is named **Agentfly** and uses a firefly icon. Version 1.3.1 adds named per-conversation and per-subagent macOS notifications in virtual mode, a recent-conversation list, and a persistent Hebrew/English picker in the menu-bar settings panel.
+
+Unzip, drag **Agentfly.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically. Status changes appear as native macOS notifications after permission is granted. The **הודעות סטטוס** switch in the same panel disables only the messages; the icon and light keep working. This preference is saved across restarts. [Notification behavior](codex/README.md#status-notifications).
 
 <p>
   <img src="codex/screenshots/macos-virtual.png" alt="macOS app in virtual mode, showing a blue tests-running indicator, on/off controls and a separate status-notification switch" width="320">

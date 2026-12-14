@@ -2,24 +2,27 @@ import Foundation
 import SQLite3
 
 enum AgentState: Int, Sendable {
-    case idle, finished, working, attention, terminal, testing, error, waiting, question
+    case idle, finished, working, attention, terminal, testing, error, waiting, question, limited
 
-    var label: String {
+    var label: String { label(in: .hebrew) }
+
+    func label(in language: AppLanguage) -> String {
         switch self {
-        case .idle: return "ממתין ל־Codex"
-        case .finished: return "הסתיים"
-        case .working: return "עובד"
-        case .attention: return "מפעיל כלי חיצוני"
-        case .terminal: return "מריץ פקודות"
-        case .testing: return "מריץ בדיקות"
-        case .error: return "שגיאה"
-        case .waiting: return "מבקש הרשאה"
-        case .question: return "ממתין לתשובה"
+        case .idle: return language.text("ממתין ל־Codex", "Waiting for Codex")
+        case .finished: return language.text("הסתיים", "Finished")
+        case .working: return language.text("עובד", "Working")
+        case .attention: return language.text("מפעיל כלי חיצוני", "Using an external tool")
+        case .terminal: return language.text("מריץ פקודות", "Running commands")
+        case .testing: return language.text("מריץ בדיקות", "Running tests")
+        case .error: return language.text("שגיאה", "Error")
+        case .waiting: return language.text("מבקש הרשאה", "Requesting approval")
+        case .question: return language.text("ממתין לתשובה", "Waiting for an answer")
+        case .limited: return language.text("מגבלת שימוש", "Usage limit reached")
         }
     }
 
     func color(at date: Date = Date()) -> LampRGB {
-        if (self == .attention || self == .error) && Int(date.timeIntervalSince1970 / 0.4) % 2 == 1 {
+        if (self == .attention || self == .error || self == .limited) && Int(date.timeIntervalSince1970 / 0.4) % 2 == 1 {
             return LampRGB(red: 0, green: 0, blue: 0)
         }
         // Use the same post-gamma values as USB readback so both modes share
@@ -27,7 +30,7 @@ enum AgentState: Int, Sendable {
         switch self {
         case .idle: return LampRGB(red: 0, green: 0, blue: 0)
         case .finished: return LampRGB(red: 0, green: 255, blue: 0)
-        case .working, .error: return LampRGB(red: 255, green: 0, blue: 0)
+        case .working, .error, .limited: return LampRGB(red: 255, green: 0, blue: 0)
         case .attention: return LampRGB(red: 255, green: 25, blue: 0)
         case .terminal: return LampRGB(red: 90, green: 0, blue: 255)
         case .testing: return LampRGB(red: 0, green: 0, blue: 255)
@@ -48,6 +51,32 @@ enum AgentState: Int, Sendable {
         }
         return name.contains("mcp") || matches(#"tools\.(?:mcp__|web__|image_gen__)"#) ? .attention : .working
     }
+}
+
+struct ConversationStatus: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let state: AgentState
+    let active: Bool
+    let resetAt: Date?
+
+    init(id: String, name: String, state: AgentState, active: Bool, resetAt: Date? = nil) {
+        self.id = id
+        self.name = name
+        self.state = state
+        self.active = active
+        self.resetAt = resetAt
+    }
+
+    func statusText(in language: AppLanguage) -> String {
+        if state == .limited, let resetAt { return language.limitResetDescription(resetAt) }
+        return state.label(in: language)
+    }
+}
+
+struct MonitorReading: Equatable {
+    let state: AgentState
+    let resetAt: Date?
 }
 
 private final class SessionTurn {
@@ -109,6 +138,7 @@ private final class SessionTurn {
 
 // SQLite handles and the incremental rollout cache are protected by lock.
 final class CodexMonitor: @unchecked Sendable {
+    private static let failureDisplaySeconds: TimeInterval = 30
     private let lock = NSLock()
     private let home: URL
     private var database: OpaquePointer?
@@ -139,20 +169,56 @@ final class CodexMonitor: @unchecked Sendable {
         sqlite3_close_v2(database); database = nil; return false
     }
 
-    func current() -> AgentState? {
+    private static func limitResetDate(in message: String, after completed: Date) -> Date? {
+        let pattern = #"(?i)try again at\s+(\d{1,2}):(\d{2})\s*(AM|PM)?"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: message, range: NSRange(message.startIndex..., in: message)),
+              let hourRange = Range(match.range(at: 1), in: message),
+              let minuteRange = Range(match.range(at: 2), in: message),
+              let rawHour = Int(message[hourRange]), let minute = Int(message[minuteRange]),
+              (0...59).contains(minute) else { return nil }
+        let marker = Range(match.range(at: 3), in: message).map { message[$0].uppercased() }
+        let hour: Int
+        if let marker {
+            guard (1...12).contains(rawHour) else { return nil }
+            hour = rawHour % 12 + (marker == "PM" ? 12 : 0)
+        } else {
+            guard (0...23).contains(rawHour) else { return nil }
+            hour = rawHour
+        }
+        let calendar = Calendar.current
+        var parts = calendar.dateComponents([.year, .month, .day], from: completed)
+        parts.hour = hour
+        parts.minute = minute
+        parts.second = 0
+        guard let sameDay = calendar.date(from: parts) else { return nil }
+        return sameDay > completed ? sameDay : calendar.date(byAdding: .day, value: 1, to: sameDay)
+    }
+
+    private static func failureInfo(_ raw: String?, completedAt: Date) -> MonitorReading {
+        guard let raw, let data = raw.data(using: .utf8),
+              let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              value["codexErrorInfo"] as? String == "usageLimitExceeded" else {
+            return MonitorReading(state: .error, resetAt: nil)
+        }
+        let reset = (value["message"] as? String).flatMap { limitResetDate(in: $0, after: completedAt) }
+        return MonitorReading(state: .limited, resetAt: reset)
+    }
+
+    func current(at date: Date = Date()) -> AgentState? { currentReading(at: date)?.state }
+
+    func currentReading(at date: Date = Date()) -> MonitorReading? {
         lock.lock()
         defer { lock.unlock() }
         guard connect() else { return nil }
         let base = " FROM thread_turns h JOIN state.threads t ON t.id=h.thread_id WHERE t.source NOT LIKE '%subagent%' AND t.archived=0"
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(database, "SELECT h.turn_id,t.rollout_path,h.rollout_byte_offset" + base + " AND h.status='inProgress'", -1, &statement, nil) == SQLITE_OK else { reset(); return nil }
-        var live = Set<String>()
         var states: [AgentState] = []
         var result = sqlite3_step(statement)
         while result == SQLITE_ROW {
             if let idBytes = sqlite3_column_text(statement, 0), let pathBytes = sqlite3_column_text(statement, 1) {
                 let id = String(cString: idBytes)
-                live.insert(id)
                 let turn = turns[id] ?? SessionTurn(path: String(cString: pathBytes), offset: UInt64(max(0, sqlite3_column_int64(statement, 2))))
                 turns[id] = turn
                 turn.refresh()
@@ -162,13 +228,96 @@ final class CodexMonitor: @unchecked Sendable {
         }
         sqlite3_finalize(statement)
         guard result == SQLITE_DONE else { reset(); return nil }
-        turns = turns.filter { live.contains($0.key) }
-        if let active = states.max(by: { $0.rawValue < $1.rawValue }) { return active }
-        guard sqlite3_prepare_v2(database, "SELECT h.status" + base + " ORDER BY h.started_at DESC,h.rollout_ordinal DESC LIMIT 1", -1, &statement, nil) == SQLITE_OK else { reset(); return nil }
+        if let active = states.max(by: { $0.rawValue < $1.rawValue }) {
+            return MonitorReading(state: active, resetAt: nil)
+        }
+        guard sqlite3_prepare_v2(database, "SELECT h.status,COALESCE(h.completed_at,h.started_at),h.error_json" + base + " ORDER BY h.started_at DESC,h.rollout_ordinal DESC LIMIT 1", -1, &statement, nil) == SQLITE_OK else { reset(); return nil }
         defer { sqlite3_finalize(statement) }
         result = sqlite3_step(statement)
-        if result == SQLITE_DONE { return .idle }
+        if result == SQLITE_DONE { return MonitorReading(state: .idle, resetAt: nil) }
         guard result == SQLITE_ROW, let bytes = sqlite3_column_text(statement, 0) else { reset(); return nil }
-        return String(cString: bytes) == "failed" ? .error : .finished
+        guard String(cString: bytes) == "failed" else { return MonitorReading(state: .finished, resetAt: nil) }
+        let completed = TimeInterval(sqlite3_column_int64(statement, 1))
+        let raw = sqlite3_column_text(statement, 2).map { String(cString: $0) }
+        let failure = Self.failureInfo(raw, completedAt: Date(timeIntervalSince1970: completed))
+        if let resetAt = failure.resetAt {
+            return date < resetAt ? failure : MonitorReading(state: .idle, resetAt: nil)
+        }
+        let age = date.timeIntervalSince1970 - completed
+        return age >= 0 && age < Self.failureDisplaySeconds ? failure : MonitorReading(state: .idle, resetAt: nil)
+    }
+
+    /// Active conversations and those that finished in the last two minutes.
+    /// Names stay in memory for UI display and are never written to logs.
+    func conversations(at date: Date = Date()) -> [ConversationStatus] {
+        lock.lock()
+        defer { lock.unlock() }
+        guard connect() else { return [] }
+        let query = """
+            SELECT t.id,t.rollout_path,t.name,t.title,t.agent_nickname,t.agent_role,
+                   h.turn_id,h.status,h.rollout_byte_offset,h.error_json,h.completed_at
+            FROM thread_turns h JOIN state.threads t ON t.id=h.thread_id
+            WHERE t.archived=0 AND COALESCE(t.source,'') NOT LIKE '%guardian%'
+              AND h.rollout_ordinal=(SELECT MAX(latest.rollout_ordinal)
+                                     FROM thread_turns latest WHERE latest.thread_id=h.thread_id)
+              AND (h.status='inProgress' OR h.completed_at>=?
+                   OR h.error_json LIKE '%usageLimitExceeded%')
+            ORDER BY CASE WHEN h.status='inProgress' THEN 0 ELSE 1 END,
+                     h.started_at DESC LIMIT 12
+            """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(database, query, -1, &statement, nil) == SQLITE_OK else { reset(); return [] }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_int64(statement, 1, Int64(date.timeIntervalSince1970) - 120)
+        func column(_ index: Int32) -> String? {
+            guard let bytes = sqlite3_column_text(statement, index) else { return nil }
+            return String(cString: bytes)
+        }
+        var result: [ConversationStatus] = []
+        var activeTurnIDs = Set<String>()
+        var step = sqlite3_step(statement)
+        while step == SQLITE_ROW {
+            if let id = column(0), let path = column(1), let turnID = column(6), let status = column(7) {
+                let candidates = [column(4), column(2), column(3), column(5)]
+                let name = candidates.compactMap { $0 }
+                    .map { $0.components(separatedBy: .newlines).first ?? "" }
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .first { !$0.isEmpty }
+                let display = String((name ?? "").prefix(60))
+                let state: AgentState
+                var resetAt: Date?
+                if status == "inProgress" {
+                    activeTurnIDs.insert(turnID)
+                    let turn = turns[turnID] ?? SessionTurn(path: path, offset: UInt64(max(0, sqlite3_column_int64(statement, 8))))
+                    turns[turnID] = turn
+                    turn.refresh()
+                    state = turn.state
+                } else {
+                    if status == "failed" {
+                        let completed = Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(statement, 10)))
+                        let failure = Self.failureInfo(column(9), completedAt: completed)
+                        let visibleUntil = failure.resetAt ?? completed.addingTimeInterval(Self.failureDisplaySeconds)
+                        if date >= visibleUntil { step = sqlite3_step(statement); continue }
+                        state = failure.state
+                        resetAt = failure.resetAt
+                    } else {
+                        state = .finished
+                    }
+                }
+                result.append(ConversationStatus(id: id, name: display, state: state,
+                                                 active: status == "inProgress", resetAt: resetAt))
+            }
+            step = sqlite3_step(statement)
+        }
+        guard step == SQLITE_DONE else { reset(); return [] }
+        turns = turns.filter { activeTurnIDs.contains($0.key) }
+        let counts = Dictionary(result.map { ($0.name, 1) }, uniquingKeysWith: +)
+        return result.map { conversation in
+            let name = conversation.name.isEmpty ? String(conversation.id.prefix(8)) : conversation.name
+            let unique = !conversation.name.isEmpty && counts[conversation.name, default: 0] > 1
+                ? name + " · " + String(conversation.id.prefix(6)) : name
+            return ConversationStatus(id: conversation.id, name: unique, state: conversation.state,
+                                      active: conversation.active, resetAt: conversation.resetAt)
+        }
     }
 }

@@ -1,21 +1,25 @@
-# Codex Blink(1) Agent Light
+# Agentfly (Codex Blink macOS app)
 
 Native menu-bar status light for Codex Desktop, with an optional Blink(1) USB device. The app works without hardware or extra command-line tools. The optional USB bridge uses the same `blink-status` command as the Cursor integration.
 
 ## Download the ready-to-run app
 
-[Download Codex Blink v1.3.0 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.0/Codex-Blink-v1.3.0-universal.zip).
+[Download Agentfly v1.3.1 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/Agentfly-v1.3.1-universal.zip).
 
-1. Unzip the download and drag **Codex Blink.app** to **Applications**.
+Agentfly uses a firefly icon. In virtual mode, macOS notifications identify each active Codex conversation or visible subagent by its name, and notifications are grouped by conversation in Notification Center. The menu-bar panel also lists recent conversations and has a persistent **שפה / Language** setting for Hebrew or English. The selected language updates the panel, menu-bar tooltip, state labels and notifications. Hebrew remains the default.
+
+A Codex `usageLimitExceeded` failure appears as **מגבלת שימוש / Usage limit reached** instead of a generic error. When Codex supplies a "try again at" time, the menu-bar status, conversation list, and notification show that local time and the limit indicator remains visible until then. A new active turn takes precedence. Generic errors, and limit errors without a parseable reset time, return to neutral after 30 seconds when no chat is active.
+
+1. Unzip the download and drag **Agentfly.app** to **Applications**.
 2. Open it and click the bulb in the menu bar.
 3. Use **הדלקה** / **כיבוי** to enable or pause the indicator.
-4. Use **הודעות סטטוס** to turn status toasts on or off independently.
+4. Use **הודעות סטטוס** to turn macOS status notifications on or off independently.
 
 Requires macOS 13 or later. The same download supports Apple Silicon and Intel. No USB light, Python, Homebrew, developer tools, service, or Terminal setup is needed for virtual mode. With no configured USB bridge, the app automatically reads the current Mac user's local Codex history and shows the agent state in the menu bar. If Codex has not run locally yet, it displays **ממתין ל־Codex**. Virtual on/off is persistent across app restarts. It does not enable or disable Codex itself.
 
 The download is ad-hoc signed for integrity, but is not Developer ID signed or Apple notarized. On first open, macOS may block it. After attempting to open it, use **System Settings → Privacy & Security → Open Anyway** if you trust this build. See [Apple's instructions](https://support.apple.com/en-us/102445). The release includes `SHA256SUMS` for download verification. The app makes no network requests and does not copy chat text to logs.
 
-For automatic startup, add Codex Blink to your Mac's login items. The source installer below can also create a login agent.
+For automatic startup, add Agentfly to your Mac's login items. The source installer below can also create a login agent.
 
 ## Optional USB bridge installation
 
@@ -39,7 +43,7 @@ Build the app from source (Xcode command-line tools required):
 python3 codex/install-menubar.py
 ```
 
-This builds `~/Applications/Codex Blink.app` and starts a per-user login agent. The bridge is optional. In the standalone package, run `python3 install-menubar.py`. Add `--universal` to build for both CPU architectures, or use `--build-only --app PATH` to produce a bundle without installing a login agent.
+This builds `~/Applications/Agentfly.app` and starts a per-user login agent. The bridge is optional. In the standalone package, run `python3 install-menubar.py`. Add `--universal` to build for both CPU architectures, or use `--build-only --app PATH` to produce a bundle without installing a login agent.
 
 Click the bulb in the menu bar to open Hebrew **הדלקה** / **כיבוי** controls. While enabled, the icon, panel bulb, and color label follow the RGB reported by the USB device, sampled every 0.25 seconds, including automatic blinking and changes made from Terminal. Mk2/Mk3 readback uses native IOKit feature reports without launching a process per sample; the CLI remains a fallback for unsupported devices or failed native access. The reader selects the tool and device serial from the bridge's LaunchAgent configuration. It skips samples while a USB writer holds the shared lock. Manual off appears gray; a missing USB device falls back to the virtual monitor. LED gamma correction is converted for screen display so mixed colors remain recognizable. Sampling adds a small delay and does not reproduce every frame of a fade.
 
@@ -47,20 +51,15 @@ If hardware, `blink1-tool`, or the bridge CLI is absent, the app switches to **�
 
 Off uses the same persistent override as `blink-status off`; On resumes automatic colors. The app reports command errors without blocking the interface.
 
-The app launches at login. **סגירה** closes the control app and preserves the light's current mode; open Codex Blink from Applications to show it again. Closing the popover by clicking outside leaves the menu-bar control running.
+The app launches at login. **סגירה** closes the control app and preserves the light's current mode; open Agentfly from Applications to show it again. Closing the popover by clicking outside leaves the menu-bar control running.
 
-## Status toasts
+## Status notifications
 
-Version 1.3 adds a silent toast in the upper-right corner when the status changes. It shows a colored bulb and the new status for three seconds, without taking keyboard focus or intercepting clicks. Virtual mode shows the agent action; USB mode shows the observed light color. It works without a physical bulb and does not need macOS notification permission. These are local app toasts, not Notification Center alerts.
+Agentfly uses native macOS notifications instead of app-drawn toasts. In virtual mode the notification title includes a colored state marker and the conversation or subagent name; its body is the new state. A small image attachment shows the observed lamp color. In USB mode the body reports the observed color. macOS keeps the app icon fixed; the marker and attachment carry the changing state color. Related notifications use the same thread identifier so macOS groups them by conversation. The app requests notification permission when it first needs to send one. macOS controls placement, presentation time, and Notification Center history according to the user's settings.
 
-The **הודעות סטטוס** switch in the menu-bar panel controls only these messages. Turning it off immediately hides a visible toast and cancels pending ones; the icon and light continue updating. The preference persists across app restarts and defaults to on. Re-enabling it does not replay old statuses.
+The **הודעות סטטוס** switch in the menu-bar panel controls only these messages. Turning it off cancels pending deliveries and suppresses future notifications; it does not erase messages already delivered to Notification Center. The icon and light continue updating. The preference persists across app restarts and defaults to on. Re-enabling it does not replay old statuses. macOS notification permission can also be changed in System Settings.
 
-The initial status on app launch is silent. Rapid changes are combined after a half-second settling delay, with only one toast visible at a time. Dark frames during blinking do not create repeated off/on messages; sustained physical black is treated as off after one second. Toasts use one-shot tasks and add no periodic background timer.
-
-<p>
-  <img src="screenshots/macos-toast.png" alt="Blue status toast showing tests running in Hebrew" width="320">
-  <img src="screenshots/macos-toasts-muted.png" alt="Status notifications switched off while the blue light indicator remains enabled" width="320">
-</p>
+The initial status on app launch is silent. Rapid changes are combined after a half-second settling delay. Dark frames during blinking do not create repeated off/on messages; sustained physical black is treated as off after one second. No periodic timer is added for notifications.
 
 ## Progress updates in chat
 
@@ -124,7 +123,7 @@ CPU is measured per logical core for each parent process; short-lived child-proc
 - `~/Library/Logs/CodexBlink/service.log` (rotated, states and active-chat counts only)
 - `~/bin/blink-status`
 - Optional: a marked block in `~/.codex/AGENTS.md`
-- Optional menu-bar app: `~/Applications/Codex Blink.app`
+- Optional menu-bar app: `~/Applications/Agentfly.app`
 - Optional UI login agent: `~/Library/LaunchAgents/com.amitsheffer.codex-blink-menubar.plist`
 
 ## Inspect
@@ -176,7 +175,7 @@ Run the native menu-bar integration tests from the repository root:
 bash codex/test-menubar.sh
 ```
 
-These tests use fake USB commands and temporary Codex databases. Toast tests cover persistent independent preferences, initial silence, change coalescing, automatic dismissal, mute cancellation, and suppression of dark blink frames. They also assert zero USB work and no periodic refresh timer during manual off, filesystem-triggered wake/resume, unchanged-value publication suppression, and paused bridge scan/heartbeat suppression. They cover hardware colors, disconnect fallback, configured-device selection, clean-machine virtual operation, native on/off, concurrent chats, questions, partial JSONL records, and persistent virtual off across restarts.
+These tests use fake USB commands and temporary Codex databases. Notification tests cover persistent independent preferences, initial silence, change coalescing, pending-delivery cancellation, and suppression of dark blink frames. They also assert zero USB work and no periodic refresh timer during manual off, filesystem-triggered wake/resume, unchanged-value publication suppression, and paused bridge scan/heartbeat suppression. They cover hardware colors, disconnect fallback, configured-device selection, clean-machine virtual operation, native on/off, concurrent chats, questions, partial JSONL records, and persistent virtual off across restarts.
 
 ## Uninstall
 

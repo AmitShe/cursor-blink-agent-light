@@ -9,15 +9,17 @@ struct LampRGB: Equatable, Sendable {
 
     var isOff: Bool { red == 0 && green == 0 && blue == 0 }
 
-    var name: String {
-        if isOff { return "כבוי" }
-        if green == 0 && blue == 0 { return "אדום" }
-        if red == 0 && blue == 0 { return "ירוק" }
-        if red == 0 && green == 0 { return "כחול" }
-        if green == 0 { return "סגול" }
-        if red == 0 { return "טורקיז" }
-        if blue == 0 { return green > red / 4 ? "צהוב" : "כתום" }
-        return "צבע מותאם"
+    var name: String { name(in: .hebrew) }
+
+    func name(in language: AppLanguage) -> String {
+        if isOff { return language.text("כבוי", "Off") }
+        if green == 0 && blue == 0 { return language.text("אדום", "Red") }
+        if red == 0 && blue == 0 { return language.text("ירוק", "Green") }
+        if red == 0 && green == 0 { return language.text("כחול", "Blue") }
+        if green == 0 { return language.text("סגול", "Purple") }
+        if red == 0 { return language.text("טורקיז", "Cyan") }
+        if blue == 0 { return green > red / 4 ? language.text("צהוב", "Yellow") : language.text("כתום", "Orange") }
+        return language.text("צבע מותאם", "Custom color")
     }
 
     static func parse(_ output: String) -> LampRGB? {
@@ -42,6 +44,8 @@ final class LampControl: ObservableObject {
     @Published private(set) var rgb: LampRGB?
     @Published private(set) var virtualMode = true
     @Published private(set) var agentState: AgentState?
+    @Published private(set) var limitResetAt: Date?
+    @Published private(set) var conversations: [ConversationStatus] = []
 
     private let command: URL
     private let directory: URL
@@ -56,11 +60,16 @@ final class LampControl: ObservableObject {
         guard let rgb else { return "lightbulb" }
         return rgb.isOff ? "lightbulb.slash" : "lightbulb.fill"
     }
-    var colorDescription: String {
-        if paused { return "כבוי ידנית" }
-        if virtualMode { return agentState?.label ?? "ממתין ל־Codex" }
-        guard let rgb else { return "הנורה אינה זמינה" }
-        return rgb.isOff && paused ? "כבוי ידנית" : rgb.name
+    var colorDescription: String { colorDescription(in: .hebrew) }
+
+    func colorDescription(in language: AppLanguage) -> String {
+        if paused { return language.manuallyOff }
+        if virtualMode {
+            if agentState == .limited, let limitResetAt { return language.limitResetDescription(limitResetAt) }
+            return agentState?.label(in: language) ?? language.waitingForCodex
+        }
+        guard let rgb else { return language.unavailable }
+        return rgb.name(in: language)
     }
 
     init(command: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("bin/blink-status"),
@@ -100,10 +109,10 @@ final class LampControl: ObservableObject {
         defer { readingColor = false }
         let tool = usbTool, serial = serial, directory = directory, monitor = monitor, nativeReader = nativeReader
         let useHardware = !forceVirtual && FileManager.default.isExecutableFile(atPath: command.path)
-        let result: (skip: Bool, color: LampRGB?, virtual: Bool, state: AgentState?) = await withCheckedContinuation { continuation in
+        let result: (skip: Bool, color: LampRGB?, virtual: Bool, state: AgentState?, resetAt: Date?, conversations: [ConversationStatus]) = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 if FileManager.default.fileExists(atPath: directory.appendingPathComponent("manual-off").path) {
-                    continuation.resume(returning: (true, nil, false, nil)); return
+                    continuation.resume(returning: (true, nil, false, nil, nil, [])); return
                 }
                 do {
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -113,11 +122,11 @@ final class LampControl: ObservableObject {
                             defer { close(descriptor) }
                             // Skip a busy sample instead of competing with USB writes.
                             guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
-                                continuation.resume(returning: (true, nil, false, nil)); return
+                                continuation.resume(returning: (true, nil, false, nil, nil, [])); return
                             }
                             defer { flock(descriptor, LOCK_UN) }
                             if let color = nativeReader?.read() {
-                                continuation.resume(returning: (false, color, false, nil)); return
+                                continuation.resume(returning: (false, color, false, nil, nil, [])); return
                             }
                             let process = Process()
                             process.executableURL = tool
@@ -129,14 +138,16 @@ final class LampControl: ObservableObject {
                             let bytes = output.fileHandleForReading.readDataToEndOfFile()
                             process.waitUntilExit()
                             if process.terminationStatus == 0, let color = LampRGB.parse(String(decoding: bytes, as: UTF8.self)) {
-                                continuation.resume(returning: (false, color, false, nil)); return
+                                continuation.resume(returning: (false, color, false, nil, nil, [])); return
                             }
                         }
                     }
                 } catch { /* A missing USB tool falls through to the native monitor. */ }
-                let state = monitor.current()
+                let reading = monitor.currentReading()
+                let conversations = monitor.conversations()
                 let paused = FileManager.default.fileExists(atPath: directory.appendingPathComponent("manual-off").path)
-                continuation.resume(returning: (false, paused ? LampRGB(red: 0, green: 0, blue: 0) : state?.color(), true, state))
+                continuation.resume(returning: (false, paused ? LampRGB(red: 0, green: 0, blue: 0) : reading?.state.color(),
+                                              true, reading?.state, reading?.resetAt, conversations))
             }
         }
         refresh()
@@ -147,6 +158,8 @@ final class LampControl: ObservableObject {
             if rgb != result.color { rgb = result.color }
             if virtualMode != result.virtual { virtualMode = result.virtual }
             if agentState != result.state { agentState = result.state }
+            if limitResetAt != result.resetAt { limitResetAt = result.resetAt }
+            if conversations != result.conversations { conversations = result.conversations }
         }
     }
 
@@ -205,7 +218,7 @@ final class LampControl: ObservableObject {
         }
         if result.0 != 0 {
             let details = result.1.trimmingCharacters(in: .whitespacesAndNewlines)
-            error = details.isEmpty ? "לא ניתן לעדכן את הנורה. כדאי לבדוק את חיבור ה־USB." : String(details.prefix(240))
+            error = details.isEmpty ? "USB_ERROR" : String(details.prefix(240))
         }
         await refreshColor()
     }

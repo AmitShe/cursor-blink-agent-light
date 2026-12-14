@@ -1,15 +1,18 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @MainActor
 final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let control = LampControl(forceVirtual: CommandLine.arguments.contains("--virtual"))
     private let toastSettings = ToastSettings()
-    private lazy var toasts = StatusToasts(settings: toastSettings, presenter: ToastPresenter())
+    private let languageSettings = LanguageSettings()
+    private lazy var toasts = StatusToasts(settings: toastSettings, presenter: NotificationPresenter())
     private var item: NSStatusItem!
     private let popover = NSPopover()
     private var updates: LampUpdates?
     private var lastIcon: IconState?
+    private var languageSubscription: AnyCancellable?
 
     private struct IconState: Equatable {
         let rgb: LampRGB?
@@ -23,26 +26,35 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.action = #selector(togglePanel)
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentSize = NSSize(width: 320, height: 320)
+        popover.contentSize = NSSize(width: 340, height: 460)
         let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CodexBlink")
         updates = LampUpdates(control: control, directory: directory) { [weak self] in self?.updateIcon() }
+        languageSubscription = languageSettings.$language.dropFirst().sink { [weak self] _ in self?.updateIcon() }
         updates?.refresh()
     }
 
     private func updateIcon() {
-        toasts.observe(ToastStatus.snapshot(paused: control.paused, virtual: control.virtualMode,
-                                           agent: control.agentState, rgb: control.rgb))
-        let state = IconState(rgb: control.rgb, symbol: control.symbolName, description: control.colorDescription)
+        let language = languageSettings.language
+        if control.paused {
+            toasts.observeManualOff(in: language)
+        } else if control.virtualMode {
+            toasts.observeConversations(control.conversations.map { ToastStatus.conversation($0, in: language) })
+        } else {
+            toasts.observe(ToastStatus.snapshot(paused: false, virtual: false,
+                                               agent: nil, rgb: control.rgb, language: language))
+        }
+        let description = control.colorDescription(in: language)
+        let state = IconState(rgb: control.rgb, symbol: control.symbolName, description: description)
         guard state != lastIcon else { return }
         lastIcon = state
         let color = control.lampColor
         let configuration = NSImage.SymbolConfiguration(paletteColors: [color])
-        let image = NSImage(systemSymbolName: control.symbolName, accessibilityDescription: "נורת הסוכן")?
+        let image = NSImage(systemSymbolName: control.symbolName, accessibilityDescription: language.lampTitle)?
             .withSymbolConfiguration(configuration)
         image?.isTemplate = false
         item.button?.image = image
         item.button?.contentTintColor = color
-        item.button?.toolTip = "נורת הסוכן — " + control.colorDescription
+        item.button?.toolTip = language.lampTitle + " — " + description
     }
 
     @objc private func togglePanel() {
@@ -52,7 +64,8 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         } else {
             updates?.refresh()
             if popover.contentViewController == nil {
-                popover.contentViewController = NSHostingController(rootView: LampPanel(control: control, toastSettings: toastSettings))
+                popover.contentViewController = NSHostingController(rootView: LampPanel(control: control, toastSettings: toastSettings,
+                                                                                       languageSettings: languageSettings))
             }
             NSApplication.shared.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -63,7 +76,9 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) { popover.contentViewController = nil }
 
-    func applicationWillTerminate(_ notification: Notification) { updates?.stop(); toasts.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        updates?.stop(); toasts.stop(); languageSubscription?.cancel()
+    }
 }
 
 @main

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and install Codex Blink, with virtual mode and optional USB control."""
+"""Build and install Agentfly, with virtual mode and optional USB control."""
 import argparse
 import datetime
 import os
@@ -14,7 +14,7 @@ import time
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app', type=Path, default=Path.home() / 'Applications/Codex Blink.app')
+    parser.add_argument('--app', type=Path, default=Path.home() / 'Applications/Agentfly.app')
     parser.add_argument('--build-only', action='store_true', help='Build the app without installing its login agent')
     parser.add_argument('--universal', action='store_true', help='Build one app for Apple Silicon and Intel')
     args = parser.parse_args()
@@ -25,9 +25,12 @@ def main():
     agent = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
     with tempfile.TemporaryDirectory(prefix='codex-blink-menu-') as temporary:
         build = Path(temporary)
-        app = build / 'Codex Blink.app'
+        app = build / 'Agentfly.app'
         executable = app / 'Contents/MacOS/CodexBlinkMenu'
         executable.parent.mkdir(parents=True)
+        resources = app / 'Contents/Resources'
+        resources.mkdir(parents=True)
+        shutil.copy2(source / 'AppIcon.icns', resources / 'AppIcon.icns')
         architectures = ['arm64', 'x86_64'] if args.universal else [platform.machine()]
         binaries = []
         for architecture in architectures:
@@ -36,8 +39,8 @@ def main():
                 '/usr/bin/xcrun', 'swiftc', '-swift-version', '5', '-O',
                 '-target', architecture + '-apple-macosx13.0',
                 '-module-cache-path', str(build / 'module-cache' / architecture),
-                *(str(source / name) for name in ('CodexMonitor.swift', 'LampControl.swift', 'NativeBlinkReader.swift', 'LampUpdates.swift', 'StatusToasts.swift', 'LampPanel.swift', 'ToastPresenter.swift', 'LampApp.swift')),
-                '-lsqlite3', '-framework', 'IOKit', '-o', str(binary),
+                *(str(source / name) for name in ('AppLanguage.swift', 'CodexMonitor.swift', 'LampControl.swift', 'NativeBlinkReader.swift', 'LampUpdates.swift', 'StatusToasts.swift', 'LampPanel.swift', 'ToastPresenter.swift', 'LampApp.swift')),
+                '-lsqlite3', '-framework', 'IOKit', '-framework', 'UserNotifications', '-o', str(binary),
             ], check=True)
             binaries.append(binary)
         if len(binaries) == 1:
@@ -46,12 +49,13 @@ def main():
             subprocess.run(['/usr/bin/lipo', '-create', *(str(path) for path in binaries), '-output', str(executable)], check=True)
         info = {
             'CFBundleIdentifier': label,
-            'CFBundleName': 'Codex Blink',
-            'CFBundleDisplayName': 'Codex Blink',
+            'CFBundleName': 'Agentfly',
+            'CFBundleDisplayName': 'Agentfly',
             'CFBundleExecutable': 'CodexBlinkMenu',
+            'CFBundleIconFile': 'AppIcon',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '1.3.0',
-            'CFBundleVersion': '4',
+            'CFBundleShortVersionString': '1.3.1',
+            'CFBundleVersion': '9',
             'LSMinimumSystemVersion': '13.0',
             'LSUIElement': True,
             'NSHighResolutionCapable': True,

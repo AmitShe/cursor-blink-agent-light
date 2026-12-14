@@ -8,8 +8,8 @@ final class CodexFixture {
     init(_ home: URL) throws {
         self.home = home
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        sql("thread_history_1.sqlite", "CREATE TABLE thread_turns (thread_id TEXT,turn_id TEXT,status TEXT,started_at INTEGER,rollout_ordinal INTEGER,rollout_byte_offset INTEGER)")
-        sql("state_5.sqlite", "CREATE TABLE threads (id TEXT,rollout_path TEXT,source TEXT,archived INTEGER)")
+        sql("thread_history_1.sqlite", "CREATE TABLE thread_turns (thread_id TEXT,turn_id TEXT,status TEXT,started_at INTEGER,completed_at INTEGER,rollout_ordinal INTEGER,rollout_byte_offset INTEGER,error_json TEXT)")
+        sql("state_5.sqlite", "CREATE TABLE threads (id TEXT,rollout_path TEXT,source TEXT,archived INTEGER,name TEXT,title TEXT,agent_nickname TEXT,agent_role TEXT)")
     }
 
     func sql(_ file: String, _ statement: String) {
@@ -19,14 +19,19 @@ final class CodexFixture {
         precondition(sqlite3_exec(database, statement, nil, nil, nil) == SQLITE_OK, statement)
     }
 
-    func add(_ id: String, status: String = "inProgress", source: String = "vscode", records: [[String: Any]] = []) throws {
+    func add(_ id: String, status: String = "inProgress", source: String = "vscode", name: String? = nil,
+             nickname: String? = nil, records: [[String: Any]] = []) throws {
         ordinal += 1
         let path = home.appendingPathComponent(id + ".jsonl")
         try Data().write(to: path)
         for record in records { try append(id, record) }
         let escaped = path.path.replacingOccurrences(of: "'", with: "''")
-        sql("state_5.sqlite", "INSERT INTO threads VALUES ('\(id)','\(escaped)','\(source)',0)")
-        sql("thread_history_1.sqlite", "INSERT INTO thread_turns VALUES ('\(id)','\(id)','\(status)',\(ordinal),\(ordinal),0)")
+        let escapedName = (name ?? "").replacingOccurrences(of: "'", with: "''")
+        let escapedNick = (nickname ?? "").replacingOccurrences(of: "'", with: "''")
+        sql("state_5.sqlite", "INSERT INTO threads VALUES ('\(id)','\(escaped)','\(source)',0,'\(escapedName)','', '\(escapedNick)','')")
+        let now = Int(Date().timeIntervalSince1970)
+        let completed = status == "inProgress" ? "NULL" : String(now)
+        sql("thread_history_1.sqlite", "INSERT INTO thread_turns VALUES ('\(id)','\(id)','\(status)',\(now),\(completed),\(ordinal),0,NULL)")
     }
 
     func append(_ id: String, _ record: [String: Any]) throws {
@@ -36,8 +41,10 @@ final class CodexFixture {
         try handle.write(contentsOf: JSONSerialization.data(withJSONObject: record) + Data([10]))
     }
 
-    func status(_ id: String, _ value: String) {
-        sql("thread_history_1.sqlite", "UPDATE thread_turns SET status='\(value)' WHERE thread_id='\(id)'")
+    func status(_ id: String, _ value: String, errorJSON: String? = nil) {
+        let completed = value == "inProgress" ? "NULL" : String(Int(Date().timeIntervalSince1970))
+        let error = errorJSON.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" } ?? "NULL"
+        sql("thread_history_1.sqlite", "UPDATE thread_turns SET status='\(value)',completed_at=\(completed),error_json=\(error) WHERE thread_id='\(id)'")
     }
 }
 
@@ -59,11 +66,16 @@ struct VirtualTests {
         let fixture = try CodexFixture(root.appendingPathComponent("codex user's home"))
         let monitor = CodexMonitor(home: fixture.home)
         precondition(monitor.current() == .idle)
-        try fixture.add("one", records: [call("tests", "exec_command", "pytest")])
+        try fixture.add("one", name: "API work", records: [call("tests", "exec_command", "pytest")])
         try fixture.add("guardian", status: "completed", source: "{\"subagent\":{\"other\":\"guardian\"}}")
         precondition(monitor.current() == .testing)
-        try fixture.add("two", records: [call("question", "request_user_input_async"), reply("question")])
+        try fixture.add("two", name: "UI work", records: [call("question", "request_user_input_async"), reply("question")])
         precondition(monitor.current() == .question)
+        let chats = monitor.conversations()
+        precondition(chats.count == 2)
+        precondition(chats.first { $0.id == "one" }?.name == "API work")
+        precondition(chats.first { $0.id == "one" }?.state == .testing)
+        precondition(chats.first { $0.id == "two" }?.state == .question)
         try fixture.append("two", ["type": "response_item", "payload": ["type": "message", "role": "user"]])
         try fixture.append("two", call("shell", "exec_command", "ls"))
         precondition(monitor.current() == .testing)
@@ -71,9 +83,42 @@ struct VirtualTests {
         precondition(monitor.current() == .terminal)
         fixture.status("two", "completed")
         precondition(monitor.current() == .finished)
+        precondition(monitor.conversations().first { $0.id == "two" }?.state == .finished)
         fixture.status("two", "failed")
         precondition(monitor.current() == .error)
+        precondition(monitor.conversations().first { $0.id == "two" }?.state == .error)
+        fixture.status("two", "failed", errorJSON: "{\"codexErrorInfo\":\"usageLimitExceeded\"}")
+        precondition(monitor.current() == .limited)
+        precondition(monitor.conversations().first { $0.id == "two" }?.state == .limited)
+        precondition(monitor.current(at: Date().addingTimeInterval(31)) == .idle)
+        precondition(AgentState.limited.label(in: .english) == "Usage limit reached")
+        precondition(AgentState.limited.color(at: Date(timeIntervalSince1970: 0)) == AgentState.error.color(at: Date(timeIntervalSince1970: 0)))
+        precondition(AgentState.limited.color(at: Date(timeIntervalSince1970: 0.5)) == AgentState.error.color(at: Date(timeIntervalSince1970: 0.5)))
+        let nextAttempt = Date().addingTimeInterval(3600)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "h:mm a"
+        let message = "You've hit your usage limit. Try again at " + formatter.string(from: nextAttempt) + "."
+        let error = try JSONSerialization.data(withJSONObject: ["codexErrorInfo": "usageLimitExceeded", "message": message])
+        fixture.status("two", "failed", errorJSON: String(decoding: error, as: UTF8.self))
+        let reset = monitor.currentReading()?.resetAt
+        precondition(monitor.current() == .limited && reset != nil)
+        precondition(abs(reset!.timeIntervalSince(nextAttempt)) < 60)
+        precondition(monitor.current(at: Date().addingTimeInterval(180)) == .limited)
+        precondition(monitor.conversations(at: Date().addingTimeInterval(180)).first { $0.id == "two" }?.resetAt == reset)
+        precondition(monitor.current(at: reset!.addingTimeInterval(1)) == .idle)
+        precondition(monitor.conversations(at: reset!.addingTimeInterval(1)).allSatisfy { $0.id != "two" })
+        precondition(AppLanguage.english.limitResetDescription(reset!).contains("try again at"))
+        print("PASS: usage limits stay visible with reset time, then clear at reset; missing time has a short fallback")
         print("PASS: native SQLite/JSONL monitor tracks concurrent chats, questions, tools, completion and errors; excludes guardians")
+
+        try fixture.add("agent", source: "{\"subagent\":{\"other\":\"worker\"}}", nickname: "Reviewer")
+        precondition(monitor.conversations().first { $0.id == "agent" }?.name == "Reviewer")
+        precondition(!monitor.conversations().contains { $0.id == "guardian" })
+        try fixture.add("three", name: "API work")
+        let sameNames = monitor.conversations().filter { $0.id == "one" || $0.id == "three" }.map(\.name)
+        precondition(sameNames.count == 2 && Set(sameNames).count == 2)
+        print("PASS: visible subagents are named, duplicate conversation names are distinct, guardians stay hidden")
 
         let partial = try CodexFixture(root.appendingPathComponent("partial"))
         try partial.add("partial")
