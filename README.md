@@ -6,7 +6,7 @@ The Cursor integration requires no daemon or background server. The optional Cod
 
 ## macOS app — no USB light required
 
-[Download Agentfly v1.3.1 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/raw/refs/heads/master/downloads/Agentfly-v1.3.1-universal.zip) · [SHA-256 checksum](downloads/SHA256SUMS-v1.3.1)
+[Download Agentfly v1.3.1 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/Agentfly-v1.3.1-universal.zip) · [SHA-256 checksum](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/SHA256SUMS-v1.3.1)
 
 The macOS app is named **Agentfly** and uses a firefly icon. Version 1.3.1 adds named per-conversation and per-subagent macOS notifications in virtual mode, a recent-conversation list, and a persistent Hebrew/English picker in the menu-bar settings panel.
 
