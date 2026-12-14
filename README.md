@@ -6,9 +6,9 @@ The Cursor integration requires no daemon or background server. The optional Cod
 
 ## macOS app — no USB light required
 
-[Download Agentfly v1.3.1 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/Agentfly-v1.3.1-universal.zip) · [SHA-256 checksum](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/SHA256SUMS-v1.3.1)
+[Download Agentfly v1.3.2 (Apple Silicon + Intel)](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.2/Agentfly-v1.3.2-universal.zip) · [SHA-256 checksum](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.2/SHA256SUMS-v1.3.2)
 
-The macOS app is named **Agentfly** and uses a firefly icon. Version 1.3.1 adds named per-conversation and per-subagent macOS notifications in virtual mode, a recent-conversation list, and a persistent Hebrew/English picker in the menu-bar settings panel.
+The macOS app is named **Agentfly** and uses a firefly icon. Version 1.3.2 also uses a firefly with a status-colored tail in notification attachments. Notifications identify each conversation or subagent in virtual mode; the menu-bar panel lists recent conversations and includes a persistent Hebrew/English picker.
 
 Unzip, drag **Agentfly.app** to **Applications**, open it, and click the bulb in the menu bar. Requires macOS 13+. Virtual mode reads local Codex activity and works without a bulb, Homebrew, Python, a background service, or developer tools. On/off controls are built in and remember manual off. With a configured USB bridge, the icon follows the device color automatically. Status changes appear as native macOS notifications after permission is granted. The **הודעות סטטוס** switch in the same panel disables only the messages; the icon and light keep working. This preference is saved across restarts. [Notification behavior](codex/README.md#status-notifications).
 

@@ -4,7 +4,7 @@ Native menu-bar status light for Codex Desktop, with an optional Blink(1) USB de
 
 ## Download the ready-to-run app
 
-[Download Agentfly v1.3.1 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/Agentfly-v1.3.1-universal.zip) · [SHA-256 checksum](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/SHA256SUMS-v1.3.1).
+[Download Agentfly v1.3.2 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.2/Agentfly-v1.3.2-universal.zip) · [SHA-256 checksum](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.2/SHA256SUMS-v1.3.2).
 
 Agentfly uses a firefly icon. In virtual mode, macOS notifications identify each active Codex conversation or visible subagent by its name, and notifications are grouped by conversation in Notification Center. The menu-bar panel also lists recent conversations and has a persistent **שפה / Language** setting for Hebrew or English. The selected language updates the panel, menu-bar tooltip, state labels and notifications. Hebrew remains the default.
 
@@ -17,7 +17,7 @@ A Codex `usageLimitExceeded` failure appears as **מגבלת שימוש / Usage 
 
 Requires macOS 13 or later. The same download supports Apple Silicon and Intel. No USB light, Python, Homebrew, developer tools, service, or Terminal setup is needed for virtual mode. With no configured USB bridge, the app automatically reads the current Mac user's local Codex history and shows the agent state in the menu bar. If Codex has not run locally yet, it displays **ממתין ל־Codex**. Virtual on/off is persistent across app restarts. It does not enable or disable Codex itself.
 
-The download is ad-hoc signed for integrity, but is not Developer ID signed or Apple notarized. On first open, macOS may block it. After attempting to open it, use **System Settings → Privacy & Security → Open Anyway** if you trust this build. See [Apple's instructions](https://support.apple.com/en-us/102445). The release includes `SHA256SUMS-v1.3.1` for verification. The app makes no network requests and does not copy chat text to logs.
+The download is ad-hoc signed for integrity, but is not Developer ID signed or Apple notarized. On first open, macOS may block it. After attempting to open it, use **System Settings → Privacy & Security → Open Anyway** if you trust this build. See [Apple's instructions](https://support.apple.com/en-us/102445). The release includes `SHA256SUMS-v1.3.2` for verification. The app makes no network requests and does not copy chat text to logs.
 
 For automatic startup, add Agentfly to your Mac's login items. The source installer below can also create a login agent.
 
@@ -55,7 +55,7 @@ The app launches at login. **סגירה** closes the control app and preserves t
 
 ## Status notifications
 
-Agentfly uses native macOS notifications instead of app-drawn toasts. In virtual mode the notification title includes a colored state marker and the conversation or subagent name; its body is the new state. A small image attachment shows the observed lamp color. In USB mode the body reports the observed color. macOS keeps the app icon fixed; the marker and attachment carry the changing state color. Related notifications use the same thread identifier so macOS groups them by conversation. The app requests notification permission when it first needs to send one. macOS controls placement, presentation time, and Notification Center history according to the user's settings.
+Agentfly uses native macOS notifications instead of app-drawn toasts. In virtual mode the notification title includes a colored state marker and the conversation or subagent name; its body is the new state. A small firefly image attachment changes its tail color with the observed lamp color. In USB mode the body reports the observed color. macOS keeps the app icon fixed; the marker and attachment carry the changing state color. Related notifications use the same thread identifier so macOS groups them by conversation. The app requests notification permission when it first needs to send one. macOS controls placement, presentation time, and Notification Center history according to the user's settings.
 
 The **הודעות סטטוס** switch in the menu-bar panel controls only these messages. Turning it off cancels pending deliveries and suppresses future notifications; it does not erase messages already delivered to Notification Center. The icon and light continue updating. The preference persists across app restarts and defaults to on. Re-enabling it does not replay old statuses. macOS notification permission can also be changed in System Settings.
 

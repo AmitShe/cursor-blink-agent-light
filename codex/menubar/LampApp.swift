@@ -8,6 +8,7 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let toastSettings = ToastSettings()
     private let languageSettings = LanguageSettings()
     private lazy var toasts = StatusToasts(settings: toastSettings, presenter: NotificationPresenter())
+    private var testPresenter: NotificationPresenter?
     private var item: NSStatusItem!
     private let popover = NSPopover()
     private var updates: LampUpdates?
@@ -21,6 +22,20 @@ final class LampApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if CommandLine.arguments.contains("--test-notification") {
+            let presenter = NotificationPresenter()
+            testPresenter = presenter
+            let language = languageSettings.language
+            presenter.show(ToastStatus(id: "test", subjectID: "test", subjectName: "Agentfly",
+                                       text: language.text("בדיקת התראה · גחלילית כחולה",
+                                                           "Notification test · blue firefly"),
+                                       color: LampRGB(red: 0, green: 0, blue: 255), language: language))
+            Task {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                NSApplication.shared.terminate(nil)
+            }
+            return
+        }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.target = self
         item.button?.action = #selector(togglePanel)

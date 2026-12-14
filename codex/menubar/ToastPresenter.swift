@@ -32,30 +32,46 @@ final class NotificationPresenter: NSObject, ToastPresenting, UNUserNotification
         return content
     }
 
-    static func iconFile(for color: LampRGB) -> URL? {
+    static func iconFile(for color: LampRGB,
+                         iconURL: URL? = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")) -> URL? {
         let side = 128
-        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side,
+        guard let iconURL, let icon = NSImage(contentsOf: iconURL),
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side,
                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                             isPlanar: false, colorSpaceName: .deviceRGB,
                                             bytesPerRow: 0, bitsPerPixel: 0),
               let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
-        NSColor(srgbRed: 0.16, green: 0.17, blue: 0.23, alpha: 1).setFill()
-        NSBezierPath(roundedRect: NSRect(x: 4, y: 4, width: 120, height: 120),
-                     xRadius: 27, yRadius: 27).fill()
-        let channel: (Int) -> CGFloat = { CGFloat(pow(Double($0) / 255, 1 / 2.2)) }
-        let light = color.isOff ? NSColor.secondaryLabelColor : NSColor(srgbRed: channel(color.red),
-                                                                       green: channel(color.green),
-                                                                       blue: channel(color.blue), alpha: 1)
-        light.setFill()
-        NSBezierPath(ovalIn: NSRect(x: 35, y: 44, width: 58, height: 58)).fill()
-        NSBezierPath(roundedRect: NSRect(x: 48, y: 29, width: 32, height: 24),
-                     xRadius: 6, yRadius: 6).fill()
-        NSBezierPath(roundedRect: NSRect(x: 53, y: 19, width: 22, height: 13),
-                     xRadius: 5, yRadius: 5).fill()
+        icon.draw(in: NSRect(x: 0, y: 0, width: side, height: side),
+                  from: .zero, operation: .copy, fraction: 1)
         context.flushGraphics()
         NSGraphicsContext.restoreGraphicsState()
+
+        // Recolor the firefly's abdomen and its glow; leave the face, wings and antennae intact.
+        let target = NSColor(deviceRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255,
+                             blue: CGFloat(color.blue) / 255, alpha: 1)
+        for y in 74..<114 {
+            for x in 40..<88 {
+                let radius = hypot((Double(x) - 64) / 25, (Double(y) - 91) / 25)
+                guard radius < 1, let original = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                      original.alphaComponent > 0.1 else { continue }
+                let amount = CGFloat(min(1, (1 - radius) * 3))
+                let replacement: NSColor
+                if color.isOff {
+                    replacement = NSColor(deviceWhite: min(0.32, original.brightnessComponent * 0.4), alpha: 1)
+                        .usingColorSpace(.deviceRGB)!
+                } else {
+                    replacement = NSColor(deviceHue: target.hueComponent,
+                                          saturation: max(0.48, original.saturationComponent),
+                                          brightness: original.brightnessComponent, alpha: 1)
+                }
+                bitmap.setColor(NSColor(deviceRed: original.redComponent * (1 - amount) + replacement.redComponent * amount,
+                                        green: original.greenComponent * (1 - amount) + replacement.greenComponent * amount,
+                                        blue: original.blueComponent * (1 - amount) + replacement.blueComponent * amount,
+                                        alpha: original.alphaComponent), atX: x, y: y)
+            }
+        }
         guard let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("codex-blink-" + UUID().uuidString + ".png")
         do { try png.write(to: url, options: .atomic); return url } catch { return nil }
