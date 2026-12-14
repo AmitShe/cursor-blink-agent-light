@@ -4,7 +4,7 @@ Native menu-bar status light for Codex Desktop, with an optional Blink(1) USB de
 
 ## Download the ready-to-run app
 
-[Download Agentfly v1.3.1 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/releases/download/v1.3.1/Agentfly-v1.3.1-universal.zip).
+[Download Agentfly v1.3.1 for macOS](https://github.com/AmitShe/cursor-blink-agent-light/raw/refs/heads/master/downloads/Agentfly-v1.3.1-universal.zip) · [SHA-256 checksum](../downloads/SHA256SUMS-v1.3.1).
 
 Agentfly uses a firefly icon. In virtual mode, macOS notifications identify each active Codex conversation or visible subagent by its name, and notifications are grouped by conversation in Notification Center. The menu-bar panel also lists recent conversations and has a persistent **שפה / Language** setting for Hebrew or English. The selected language updates the panel, menu-bar tooltip, state labels and notifications. Hebrew remains the default.
 
@@ -17,7 +17,7 @@ A Codex `usageLimitExceeded` failure appears as **מגבלת שימוש / Usage 
 
 Requires macOS 13 or later. The same download supports Apple Silicon and Intel. No USB light, Python, Homebrew, developer tools, service, or Terminal setup is needed for virtual mode. With no configured USB bridge, the app automatically reads the current Mac user's local Codex history and shows the agent state in the menu bar. If Codex has not run locally yet, it displays **ממתין ל־Codex**. Virtual on/off is persistent across app restarts. It does not enable or disable Codex itself.
 
-The download is ad-hoc signed for integrity, but is not Developer ID signed or Apple notarized. On first open, macOS may block it. After attempting to open it, use **System Settings → Privacy & Security → Open Anyway** if you trust this build. See [Apple's instructions](https://support.apple.com/en-us/102445). The release includes `SHA256SUMS` for download verification. The app makes no network requests and does not copy chat text to logs.
+The download is ad-hoc signed for integrity, but is not Developer ID signed or Apple notarized. On first open, macOS may block it. After attempting to open it, use **System Settings → Privacy & Security → Open Anyway** if you trust this build. See [Apple's instructions](https://support.apple.com/en-us/102445). The repository download includes `SHA256SUMS-v1.3.1` for verification. The app makes no network requests and does not copy chat text to logs.
 
 For automatic startup, add Agentfly to your Mac's login items. The source installer below can also create a login agent.
 
